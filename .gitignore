@@ -1,0 +1,29 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+INSTALL-CREDENTIALS.txt
+
+# Runtime state and generated data
+/data/scanned/
+/data/*state*.json
+/data/*.db
+/data/*.sqlite*
+
+# Python artifacts and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Logs and temporary outputs
+*.log
+*.tmp
+*.bak
+
+# Local build/deployment artifacts
+mtproto-proxy
+.wrangler/
+.vercel/
