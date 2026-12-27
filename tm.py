@@ -2,7 +2,7 @@
 
 The visual graph is the *source of truth*. It is validated, the role of every
 participant is derived from topology, per-hop routes are computed, and the
-resulting participant configuration is pushed to every real SpiderPanel server
+resulting participant configuration is pushed to every real EzPacket server
 in the chain over the existing authenticated Node (SPI-key) channel.
 
 Nothing in this module duplicates the Node subsystem: TM reuses the same
@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import re
 import secrets
 import sys
 import time
@@ -713,7 +714,7 @@ def tm_config_for_node(user: dict, node_id: str) -> str:
     # server it goes through, never "relay"/"exit" — those are not places a
     # client can start from.
     hop_note = " Entry" if role.get("initial") or role.get("initial_final") else ""
-    remark = f"EzPacket-{username} TM {target['flag']} {target['name']}{hop_note}".strip()
+    remark = f"{_ezpacket_remark(username)} TM {target['flag']} {target['name']}{hop_note}".strip()
     params = (
         "encryption=none&security=tls&type=ws"
         f"&host={quote(target['host'], safe='')}"
@@ -772,6 +773,11 @@ def tm_client_configs(user: dict) -> list:
             out.append(cfg)
             seen.add(cfg)
     return out
+
+
+def _ezpacket_remark(value: object) -> str:
+    specific = re.sub(r"^(?:(?:EzPacket|Spider)[ -])+", "", str(value or "").strip(), flags=re.I)
+    return "EzPacket" + ("-" + specific if specific else "")
 
 
 def tm_client_config(user: dict, node_id: str = "") -> str:
@@ -1941,7 +1947,7 @@ async def tm_generate(request: Request, _=Depends(_auth)):
     }
 
 
-# ── Peer endpoints (used by other SpiderPanels, SPI-key authenticated) ──────
+# ── Peer endpoints (used by other EzPackets, SPI-key authenticated) ──────
 @router.post("/api/tm/peer/config")
 async def tm_peer_config(request: Request, _=Depends(_peer_auth)):
     """Receive this server's role in a chain from the entry panel."""

@@ -2,16 +2,10 @@
 set -Eeuo pipefail
 
 # ============================================================
-# EzPacketPanelPro Universal Installer / Manager
+# EzPacket Universal Installer / Manager
 # ============================================================
 
-if [[ -n "${SPIDER_APP_DIR:-}" ]]; then
-    APP_DIR="$SPIDER_APP_DIR"
-elif [[ -d /opt/SpiderPanel && ! -d /opt/EzPacketPanelPro ]]; then
-    APP_DIR="/opt/SpiderPanel"
-else
-    APP_DIR="/opt/EzPacketPanelPro"
-fi
+APP_DIR="${SPIDER_APP_DIR:-/opt/SpiderPanel}"
 REPO="${SPIDER_REPO:-https://github.com/mia22f/ezpacketpr0.git}"
 BRANCH="${SPIDER_BRANCH:-main}"
 
@@ -26,8 +20,7 @@ VENV="$APP_DIR/.venv"
 PIDFILE="$APP_DIR/spiderpanel.pid"
 LOGFILE="$APP_DIR/spiderpanel.log"
 
-CLI="/usr/local/bin/ezpacketpanelpro"
-LEGACY_CLI="/usr/local/bin/spiderpanel"
+CLI="/usr/local/bin/spiderpanel"
 APP_DIR_FILE="/etc/spider-panel-app-dir"
 
 XRAY="$APP_DIR/xray/xray"
@@ -55,7 +48,7 @@ IS_CODESPACE=0
 # ============================================================
 
 log() {
-    printf '[EzPacketPanelPro] %s\n' "$*"
+    printf '[EzPacket] %s\n' "$*"
 }
 
 ok() {
@@ -395,7 +388,7 @@ download_repo() {
 
     TMP_ROOT="$(mktemp -d /tmp/spiderpanel.XXXXXX)"
 
-    log "Downloading EzPacketPanelPro..."
+    log "Downloading EzPacket..."
 
     git clone \
         --depth 1 \
@@ -969,8 +962,8 @@ EOF
 
 
     cat > "$APP_DIR/INSTALL-CREDENTIALS.txt" <<EOF
-EzPacketPanelPro
-===========
+EzPacket
+-------
 
 Local URL:
 http://127.0.0.1:8080/spider
@@ -1230,7 +1223,7 @@ create_service() {
 
     cat > "/etc/systemd/system/$SERVICE.service" <<EOF
 [Unit]
-Description=EzPacketPanelPro
+Description=EzPacket
 After=network-online.target
 Wants=network-online.target
 
@@ -1316,7 +1309,7 @@ start_panel() {
 
         if running; then
 
-            ok "EzPacketPanelPro already running."
+            ok "EzPacket already running."
 
             return 0
         fi
@@ -1345,13 +1338,13 @@ start_panel() {
 
     if running; then
 
-        ok "EzPacketPanelPro is running."
+        ok "EzPacket is running."
 
         return 0
     fi
 
 
-    printf '[ERROR] EzPacketPanelPro failed to start.\n' >&2
+    printf '[ERROR] EzPacket failed to start.\n' >&2
 
 
     if systemd_ok; then
@@ -1421,7 +1414,7 @@ stop_panel() {
     fi
 
 
-    ok "EzPacketPanelPro stopped."
+    ok "EzPacket stopped."
 }
 
 
@@ -1433,7 +1426,7 @@ status_panel() {
 
     echo
 
-    echo "EzPacketPanelPro status"
+    echo "EzPacket status"
     echo "------------------"
 
     echo "OS: $OS_NAME"
@@ -1552,12 +1545,12 @@ info_panel() {
     echo
 
     echo "================================================"
-    echo "                 EZPACKETPANELPRO"
+    echo "                 EZPACKET"
     echo "================================================"
 
 
     # Panel port is intentionally fixed. Deployers may inject PORT, but
-    # EzPacketPanelPro always listens on 8080.
+    # EzPacket always listens on 8080.
     local listen_port="8080"
 
     echo "Local URL: http://127.0.0.1:${listen_port}/spider"
@@ -1610,16 +1603,15 @@ info_panel() {
 
     echo "Commands:"
 
-    echo "  ezpacketpanelpro"
-    echo "  ezpacketpanelpro info"
-    echo "  ezpacketpanelpro status"
-    echo "  ezpacketpanelpro start"
-    echo "  ezpacketpanelpro stop"
-    echo "  ezpacketpanelpro restart"
-    echo "  ezpacketpanelpro update"
-    echo "  ezpacketpanelpro logs"
-    echo "  ezpacketpanelpro uninstall"
-    echo "Legacy command alias: spiderpanel"
+    echo "  spiderpanel"
+    echo "  spiderpanel info"
+    echo "  spiderpanel status"
+    echo "  spiderpanel start"
+    echo "  spiderpanel stop"
+    echo "  spiderpanel restart"
+    echo "  spiderpanel update"
+    echo "  spiderpanel logs"
+    echo "  spiderpanel uninstall"
 
     echo
 
@@ -1690,7 +1682,7 @@ uninstall_panel() {
 
     echo
 
-    echo "This will remove EzPacketPanelPro."
+    echo "This will remove EzPacket."
 
     echo
 
@@ -1731,14 +1723,14 @@ uninstall_panel() {
     fi
 
 
-    rm -f "$CLI" "$LEGACY_CLI" "$APP_DIR_FILE"
+    rm -f "$CLI" "$APP_DIR_FILE"
 
     rm -f "$ENV_FILE"
 
     rm -rf "$APP_DIR"
 
 
-    ok "EzPacketPanelPro removed."
+    ok "EzPacket removed."
 }
 
 
@@ -1753,18 +1745,11 @@ create_cli() {
 
 set -e
 
-APP="$(cat /etc/spider-panel-app-dir 2>/dev/null || true)"
-if [[ -z "$APP" ]]; then
-    if [[ -d /opt/SpiderPanel && ! -d /opt/EzPacketPanelPro ]]; then
-        APP="/opt/SpiderPanel"
-    else
-        APP="/opt/EzPacketPanelPro"
-    fi
-fi
+APP="$(cat /etc/spider-panel-app-dir 2>/dev/null || printf '%s' /opt/SpiderPanel)"
 export SPIDER_APP_DIR="$APP"
 
 if [[ ! -f "$APP/start.sh" ]]; then
-    echo "EzPacketPanelPro is not installed."
+    echo "EzPacket is not installed."
     exit 1
 fi
 
@@ -1808,7 +1793,7 @@ case "${1:-menu}" in
 
     *)
         echo
-        echo "EzPacketPanelPro"
+        echo "EzPacket"
         echo
         echo "1) Info"
         echo "2) Status"
@@ -1869,14 +1854,13 @@ case "${1:-menu}" in
 
         ;;
 
-    esac
+esac
 EOF
 
 
     chmod 755 "$CLI"
-    ln -sf "$CLI" "$LEGACY_CLI"
 
-    ok "Global command installed: ezpacketpanelpro (legacy alias: spiderpanel)"
+    ok "Global command installed: spiderpanel"
 }
 
 
@@ -1893,7 +1877,7 @@ install_panel() {
 
     echo
 
-    log "Installing EzPacketPanelPro..."
+    log "Installing EzPacket..."
 
     log "OS: $OS_NAME"
 
@@ -2052,7 +2036,7 @@ main() {
         *)
 
             echo
-            echo "EzPacketPanelPro Universal Installer"
+            echo "EzPacket Universal Installer"
             echo
             echo "Usage:"
             echo

@@ -23,7 +23,7 @@ class CloudflareWorkerError(RuntimeError):
 
 
 def _headers(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token.strip()}", "User-Agent": "EzPacketPanelPro"}
+    return {"Authorization": f"Bearer {token.strip()}", "User-Agent": "EzPacket"}
 
 
 def _error(data: dict) -> str:
@@ -94,7 +94,7 @@ async def _upload_pages_worker(token: str, account_id: str, project_name: str, s
     body = bytearray()
     body += field("branch", "main")
     body += field("commit_dirty", "false")
-    body += field("commit_message", "EzPacketPanelPro Pages Domain deploy")
+    body += field("commit_message", "EzPacket Pages Domain deploy")
     body += field("manifest", manifest)
     body += (
         f"--{boundary}\r\n"
@@ -149,7 +149,7 @@ async def deploy(token: str, account_id: str, panel_domain: str) -> dict:
             raise CloudflareWorkerError("The worker/worker.js Pages deployment template is missing")
         source = WORKER_TEMPLATE.read_text(encoding="utf-8")
         pages_domain = f"{project_name}.pages.dev"
-        control_token = "ezpacket-pages-" + secrets.token_urlsafe(32)
+        control_token = "spider-pages-" + secrets.token_urlsafe(32)
         for marker, value in {
             "__PANEL_TOKEN__": json.dumps(control_token),
             "__PANEL_DOMAIN__": json.dumps(panel_domain),

@@ -1,4 +1,4 @@
-// EzPacketPanelPro — managed Cloudflare Pages Worker
+// EzPacket managed Cloudflare Pages Worker
 // VLESS over WebSocket/TLS, one canonical route per user: /ws/{uuid}
 // The panel injects __PANEL_TOKEN__, __PANEL_DOMAIN__ and __WORKER_DOMAIN__
 // during deployment. SPIDER_KV is a Pages KV binding configured by the panel.
@@ -710,7 +710,7 @@ async function proxyConnect(proxy, targetHost, targetPort) {
 
     const hostHeader = targetHost.includes(":") ? `[${targetHost}]` : targetHost;
     const auth = proxy.username ? `Proxy-Authorization: Basic ${btoa(`${proxy.username}:${proxy.password || ""}`)}\r\n` : "";
-    const req = `CONNECT ${hostHeader}:${targetPort} HTTP/1.1\r\nHost: ${hostHeader}:${targetPort}\r\n${auth}User-Agent: EzPacketPanelPro-Worker\r\nConnection: keep-alive\r\n\r\n`;
+    const req = `CONNECT ${hostHeader}:${targetPort} HTTP/1.1\r\nHost: ${hostHeader}:${targetPort}\r\n${auth}User-Agent: Spider-Worker\r\nConnection: keep-alive\r\n\r\n`;
     const { data, headerEnd } = await withTimeout(writeTextAndReadHeaders(writer, reader, req), 2000);
     const head = new TextDecoder().decode(data.slice(0, headerEnd));
     if (!/^HTTP\/\d\.\d\s+200\b/m.test(head)) throw new Error(`proxy CONNECT failed: ${head.split("\r\n", 1)[0] || "unknown"}`);
@@ -1017,7 +1017,7 @@ export default {
       const kv = await kvReady(env);
       return json({
         ok: kv,
-        service: "EzPacketPanelPro VLESS Worker",
+        service: "EzPacket VLESS Worker",
         panel_domain: PANEL_DOMAIN,
         worker_domain: WORKER_DOMAIN,
         kv_bound: kv,

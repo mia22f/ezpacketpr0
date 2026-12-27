@@ -1,4 +1,4 @@
-// EzPacketPanelPro Vercel WebSocket relay.
+// SpiderPanel Vercel WebSocket relay.
 // Public client: wss://<vercel-domain>/ws/vl/<uuid>
 // Upstream:      wss://<railway-domain>/ws/vl/<uuid>
 // Vercel Functions WebSocket support is used here; this is not an HTTP body proxy.
@@ -49,7 +49,7 @@ server.on('upgrade', (req, socket, head) => {
     'x-real-ip': clientIp,
     'x-forwarded-proto': 'https',
     'x-forwarded-host': String(req.headers.host || ''),
-    'user-agent': String(req.headers['user-agent'] || 'EzPacketPanelPro-WebSocket-Relay'),
+    'user-agent': String(req.headers['user-agent'] || 'SpiderPanel-WebSocket-Relay'),
   };
   if (req.headers.origin) forwardedHeaders.origin = String(req.headers.origin);
 
@@ -81,7 +81,7 @@ server.on('upgrade', (req, socket, head) => {
   } catch (err) {
     clearTimeout(handshakeTimer);
     handshakeFinished = true;
-    console.error('[EzPacketPanelPro WS relay] invalid upstream URL', { name: err?.name, message: err?.message });
+    console.error('[SpiderPanel WS relay] invalid upstream URL', { name: err?.name, message: err?.message });
     rejectUpgrade(socket, 500, 'Invalid upstream URL');
     return;
   }
@@ -98,7 +98,7 @@ server.on('upgrade', (req, socket, head) => {
         client = acceptedClient;
         activeWebSockets += 1;
         connectionCounted = true;
-        console.info('[EzPacketPanelPro WS relay] connected', { uuid: uuid.slice(0, 8), active: activeWebSockets });
+        console.info('[SpiderPanel WS relay] connected', { uuid: uuid.slice(0, 8), active: activeWebSockets });
 
         client.on('message', (data, isBinary) => {
           if (upstream.readyState !== WebSocket.OPEN) return;
@@ -108,7 +108,7 @@ server.on('upgrade', (req, socket, head) => {
           }
           upstream.send(data, { binary: isBinary }, (err) => {
             if (err) {
-              console.error('[EzPacketPanelPro WS relay] client-to-upstream send failed', { message: err.message });
+              console.error('[SpiderPanel WS relay] client-to-upstream send failed', { message: err.message });
               closePair(1011, 'relay send failed');
             }
           });
@@ -122,7 +122,7 @@ server.on('upgrade', (req, socket, head) => {
           }
           client.send(data, { binary: isBinary }, (err) => {
             if (err) {
-              console.error('[EzPacketPanelPro WS relay] upstream-to-client send failed', { message: err.message });
+              console.error('[SpiderPanel WS relay] upstream-to-client send failed', { message: err.message });
               closePair(1011, 'relay send failed');
             }
           });
@@ -135,7 +135,7 @@ server.on('upgrade', (req, socket, head) => {
           else if (upstream.readyState === WebSocket.CONNECTING) upstream.terminate();
         });
         client.on('error', (err) => {
-          console.warn('[EzPacketPanelPro WS relay] client socket error', { message: err?.message });
+          console.warn('[SpiderPanel WS relay] client socket error', { message: err?.message });
           if (upstream.readyState === WebSocket.OPEN) upstream.terminate();
         });
         upstream.on('close', (code, reason) => {
@@ -144,14 +144,14 @@ server.on('upgrade', (req, socket, head) => {
           if (client.readyState === WebSocket.OPEN) closeClient(code, reason);
         });
         upstream.on('error', (err) => {
-          console.warn('[EzPacketPanelPro WS relay] upstream socket error', {
+          console.warn('[SpiderPanel WS relay] upstream socket error', {
             uuid: uuid.slice(0, 8), name: err?.name, message: err?.message,
           });
           if (client.readyState === WebSocket.OPEN) client.close(1011, 'upstream relay error');
         });
       });
     } catch (err) {
-      console.error('[EzPacketPanelPro WS relay] client upgrade failed', { message: err?.message });
+      console.error('[SpiderPanel WS relay] client upgrade failed', { message: err?.message });
       try { upstream.terminate(); } catch (_) {}
       if (!socket.destroyed) rejectUpgrade(socket, 502, 'WebSocket upgrade failed');
     }
@@ -161,7 +161,7 @@ server.on('upgrade', (req, socket, head) => {
     clearTimeout(handshakeTimer);
     if (handshakeFinished) return;
     handshakeFinished = true;
-    console.warn('[EzPacketPanelPro WS relay] upstream rejected upgrade', {
+    console.warn('[SpiderPanel WS relay] upstream rejected upgrade', {
       uuid: uuid.slice(0, 8), status: response.statusCode,
     });
     response.resume();
@@ -172,7 +172,7 @@ server.on('upgrade', (req, socket, head) => {
     clearTimeout(handshakeTimer);
     if (!handshakeFinished) {
       handshakeFinished = true;
-      console.error('[EzPacketPanelPro WS relay] upstream handshake failed', {
+      console.error('[SpiderPanel WS relay] upstream handshake failed', {
         uuid: uuid.slice(0, 8), name: err?.name, message: err?.message,
       });
       rejectUpgrade(socket, 502, 'Upstream WebSocket handshake failed');
@@ -222,9 +222,9 @@ function handleHttpRequest(req, res) {
     // the dedicated WebSocket endpoint on Railway so a missing WS route or
     // upstream handshake failure is caught before the panel saves the domain.
     probeUpstreamWebSocket()
-      .then(() => sendHealthResponse(res, 200, true, 'EzPacketPanelPro WebSocket relay is online'))
+      .then(() => sendHealthResponse(res, 200, true, 'SpiderPanel WebSocket relay is online'))
       .catch((err) => {
-        console.warn('[EzPacketPanelPro WS relay] health probe failed', { name: err?.name, message: err?.message });
+        console.warn('[SpiderPanel WS relay] health probe failed', { name: err?.name, message: err?.message });
         sendHealthResponse(res, 502, false, 'Upstream WebSocket health check failed');
       });
     return;

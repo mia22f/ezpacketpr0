@@ -1,8 +1,7 @@
 <div align="center">
-  <img src="svg/hero.svg" alt="EzPacketPanelPro — modern control panel and network operations" width="100%" />
+  <img src="svg/hero.svg" alt="EzPacket — modern control panel and network operations" width="100%" />
 
   <p>
-    <a href="https://github.com/mia22f/ezpacketpr0"><img alt="GitHub repository" src="https://img.shields.io/badge/GitHub-EzPacketPanelPro-171018?style=for-the-badge&logo=github&logoColor=white"></a>
     <img alt="Python" src="https://img.shields.io/badge/Python-3.x-171018?style=for-the-badge&logo=python&logoColor=ff697b">
     <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-API-171018?style=for-the-badge&logo=fastapi&logoColor=75e3f7">
     <img alt="Panel port" src="https://img.shields.io/badge/PANEL_PORT-8080-171018?style=for-the-badge&labelColor=171018&color=ed3854">
@@ -17,7 +16,7 @@
 <summary><b>📚 Table of contents</b></summary>
 
 - [Animated network map](#-animated-network-map)
-- [Why EzPacketPanelPro?](#-why-ezpacketpanelpro)
+- [Why EzPacket?](#-why-ezpacket)
 - [Deployment](#-deployment)
 - [Public endpoint & subscription flow](#-public-endpoint--subscription-flow)
 - [Telegram automation](#-telegram-automation)
@@ -47,14 +46,16 @@ The globe gives the README a visual network overview. Its routes and node pulses
 
 ---
 
-## ✦ Why EzPacketPanelPro?
+## ✦ Why EzPacket?
 
-EzPacketPanelPro brings the operational pieces of a proxy service into one panel: users, subscriptions, generated links, QR codes, nodes, workers, scanners, and Telegram automation.
+The `/spider` route, `SPIDER_*` settings, and existing installer source URLs remain compatibility identifiers.
+
+EzPacket brings the operational pieces of a proxy service into one panel: users, subscriptions, generated links, QR codes, nodes, workers, scanners, and Telegram automation.
 
 It is designed to be useful both on a direct VPS installation and on container/deployer environments where the public hostname may not be known until runtime.
 
 <div align="center">
-  <img src="svg/features.svg" alt="EzPacketPanelPro feature overview — users, subscriptions, scanner, nodes, Telegram and runtime" width="100%" />
+  <img src="svg/features.svg" alt="EzPacket feature overview — users, subscriptions, scanner, nodes, Telegram and runtime" width="100%" />
 </div>
 
 ### Core capabilities
@@ -75,7 +76,7 @@ It is designed to be useful both on a direct VPS installation and on container/d
 # 🚀 Deployment
 
 <div align="center">
-  <img src="svg/deploy.svg" alt="EzPacketPanelPro deployment flow: repository, build, port and panel" width="100%" />
+  <img src="svg/deploy.svg" alt="EzPacket deployment flow: repository, build, port and panel" width="100%" />
 </div>
 
 ## Option A — One-command VPS install
@@ -92,8 +93,8 @@ The project installer is intended to handle dependency setup, application files 
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SPIDER_APP_DIR` | `/opt/EzPacketPanelPro` | Application directory; the installer detects an existing `/opt/SpiderPanel` install for upgrades |
-| `SPIDER_REPO` | `https://github.com/mia22f/ezpacketpr0.git` | Git repository |
+| `SPIDER_APP_DIR` | `/opt/SpiderPanel` | Legacy default path retained for compatibility |
+| `SPIDER_REPO` | `https://github.com/mia22f/ezpacketpr0.git` | EzPacket source repository |
 | `SPIDER_BRANCH` | `main` | Branch to deploy |
 | `SPIDER_INSTALLER_URL` | project `start.sh` URL | Installer source |
 | `SPIDER_UV_VERSION` | `0.12.9` | uv release used by installer |
@@ -112,8 +113,6 @@ The project installer is intended to handle dependency setup, application files 
 5. Generate a public domain.
 6. Open the generated domain and continue into the panel.
 
-Before starting a Railway or other container deployment, set both `SECRET_KEY` and `ADMIN_PASSWORD` in its protected environment. Use a random secret key and a strong admin password; the app refuses to start if either value is missing. The VPS installer creates and stores both automatically.
-
 ### Railway notes
 
 - The application process listens on `0.0.0.0:8080`.
@@ -125,13 +124,13 @@ Before starting a Railway or other container deployment, set both `SECRET_KEY` a
 
 # 🧭 Public endpoint & subscription flow
 
-EzPacketPanelPro contains runtime/public-endpoint helpers so the panel can work in environments where the final public hostname is assigned after deployment.
+EzPacket contains runtime/public-endpoint helpers so the panel can work in environments where the final public hostname is assigned after deployment.
 
 Typical user-facing flows include:
 
 ```text
 Panel
-  ├─ /spider                → main panel
+  ├─ /spider                → main panel (legacy route retained for compatibility)
   ├─ /login                 → login page
   ├─ /dashboard             → dashboard page
   ├─ /link/<uuid>           → user link view
@@ -145,7 +144,7 @@ The project also exposes QR endpoints for subscription/user configuration delive
 
 # 🤖 Telegram automation
 
-EzPacketPanelPro includes Telegram-oriented workflows for administration, channel operations and sales.
+EzPacket includes Telegram-oriented workflows for administration, channel operations and sales.
 
 ### Channel Bot
 
@@ -219,7 +218,7 @@ The mobile UI is tuned for compact, touch-friendly results so a domain or IP can
 Node and worker tooling includes health checks, refresh/sync operations, worker setup and heartbeat/health helpers.
 
 <div align="center">
-  <img src="svg/architecture.svg" alt="EzPacketPanelPro high-level architecture with animated signal paths" width="100%" />
+  <img src="svg/architecture.svg" alt="EzPacket high-level architecture with animated signal paths" width="100%" />
 </div>
 
 At a high level:
@@ -256,8 +255,9 @@ FastAPI application
 │   ├── index.html
 │   ├── login.html
 │   ├── sub.html
-│   ├── ezpacket-icon.png
 │   ├── img/
+│   │   ├── ezpacket-logo.jpg
+│   │   └── hero.png
 │   └── musix/
 ├── svg/                    # README / project SVG artwork
 │   ├── logo.svg
@@ -298,7 +298,7 @@ For a clean deployment, map your platform's public hostname to that application 
 
 # 🌐 Built-in `Web Proxy` inbound (Telegram Web Proxy)
 
-EzPacketPanelPro ships a **system inbound named `Web Proxy`** (protocol
+EzPacket ships a **system inbound named `Web Proxy`** (protocol
 `telegram-webproxy`). It is created automatically on first boot and migrated
 into existing installations, so an administrator never has to build it by
 hand. Assign it to a user like any other inbound and that user gets their own
@@ -320,7 +320,7 @@ hand. Assign it to a user like any other inbound and that user gets their own
 ### No extra listener, no separate TLS
 
 Railway terminates public TLS on 443 and forwards HTTPS/WebSocket traffic to
-EzPacketPanelPro on 8080 — the **same** application that serves the dashboard.
+EzPacket on 8080 — the **same** application that serves the dashboard.
 Uvicorn is never bound to 443, no second TLS listener is started, no unrelated
 subdomain is created, and no separate Railway TCP Proxy is required.
 
@@ -375,7 +375,7 @@ DATA_DIR/twp_signing.key
 - The signing key is never logged and never returned by any API response.
 - If no stable key can be obtained, the inbound reports **`not_ready`** with an
   explanation in the authenticated admin UI instead of advertising links that
-  cannot work. Every unrelated EzPacketPanelPro feature keeps running.
+  cannot work. Every unrelated EzPacket feature keeps running.
 
 ### Status, disabling and deletion
 
@@ -389,7 +389,7 @@ service without recreating anything.
 
 # 🎨 UI details
 
-EzPacketPanelPro's interface is built around:
+EzPacket's interface is built around:
 
 - responsive dark/light presentation
 - compact touch interactions
@@ -405,7 +405,6 @@ The `svg/` directory contains standalone documentation artwork: an animated hero
 
 # 🔐 Security notes
 
-- `SECRET_KEY` and `ADMIN_PASSWORD` are required; there is no built-in default admin password.
 - Never commit Telegram bot tokens, passwords, API keys or private deployment credentials.
 - Put sensitive values into protected environment/server configuration.
 - Use HTTPS for production panel access.
@@ -426,8 +425,6 @@ For local experimentation, install the Python dependencies and run the FastAPI a
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
-export ADMIN_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
 python -m uvicorn main:app --host 0.0.0.0 --port 8080
 ```
 
@@ -443,15 +440,14 @@ For production or public subscriptions, use the real public hostname rather than
 
 # 💬 Links
 
-- GitHub: https://github.com/mia22f/ezpacketpr0
-- Installer: https://raw.githubusercontent.com/mia22f/ezpacketpr0/main/start.sh
+The existing repository and installer source URLs remain configured for compatibility.
 
 ---
 
 <div align="center">
-  <img src="svg/logo.svg" alt="EzPacketPanelPro logo" width="360" />
+  <img src="svg/logo.svg" alt="EzPacket logo" width="360" />
 
-  <h3>EzPacketPanelPro</h3>
+  <h3>EZPACKET</h3>
   <p><i>Connect the pieces. Keep the whole panel in view.</i></p>
 </div>
 
@@ -461,12 +457,14 @@ For production or public subscriptions, use the real public hostname rather than
 
 <div dir="rtl">
 
-## ✦ EzPacketPanelPro چیست؟
+## ✦ EzPacket چیست؟
 
-**EzPacketPanelPro** یک پنل مدیریتی برای مدیریت کاربران، اشتراک‌ها، کانفیگ‌ها، نودها، اسکنرها و اتوماسیون تلگرام است. رابط کاربری برای دسکتاپ و موبایل طراحی شده و پورت اصلی پنل روی **8080** ثابت است.
+مسیر `/spider`، تنظیمات `SPIDER_*` و نشانی‌های فعلی Installer برای سازگاری حفظ شده‌اند.
+
+**EzPacket** یک پنل مدیریتی برای مدیریت کاربران، اشتراک‌ها، کانفیگ‌ها، نودها، اسکنرها و اتوماسیون تلگرام است. رابط کاربری برای دسکتاپ و موبایل طراحی شده و پورت اصلی پنل روی **8080** ثابت است.
 
 <div align="center" dir="ltr">
-  <img src="svg/hero.svg" alt="EzPacketPanelPro — پنل مدیریت شبکه" width="100%" />
+  <img src="svg/hero.svg" alt="EzPacket — پنل مدیریت شبکه" width="100%" />
 </div>
 
 <div align="center" dir="ltr">
@@ -507,8 +505,8 @@ curl -fsSL https://raw.githubusercontent.com/mia22f/ezpacketpr0/main/start.sh | 
 
 | متغیر | مقدار پیش‌فرض | کاربرد |
 |---|---|---|
-| `SPIDER_APP_DIR` | `/opt/EzPacketPanelPro` | مسیر نصب؛ نصب قدیمی در `/opt/SpiderPanel` برای ارتقا شناسایی می‌شود |
-| `SPIDER_REPO` | مخزن EzPacketPanelPro | مخزن پروژه |
+| `SPIDER_APP_DIR` | `/opt/SpiderPanel` | مسیر نصب |
+| `SPIDER_REPO` | `https://github.com/mia22f/ezpacketpr0.git` | مخزن پروژه |
 | `SPIDER_BRANCH` | `main` | شاخه نصب |
 | `SPIDER_INSTALLER_URL` | آدرس `start.sh` پروژه | منبع Installer |
 | `SPIDER_UV_VERSION` | `0.12.9` | نسخه uv |
@@ -524,8 +522,6 @@ curl -fsSL https://raw.githubusercontent.com/mia22f/ezpacketpr0/main/start.sh | 
 4. پورت **8080** را برای سرویس قرار دهید.
 5. یک Domain عمومی بسازید.
 6. با Domain ساخته‌شده وارد پنل شوید.
-
-> پیش از Deploy، مقدارهای `SECRET_KEY` و `ADMIN_PASSWORD` را در بخش Variables تنظیم کنید؛ اگر هرکدام خالی باشد، برنامه اجرا نمی‌شود. نصب‌گر VPS هر دو را خودکار می‌سازد.
 
 > برای لینک Subscription از `localhost` استفاده نکنید؛ لینک عمومی باید با Domain واقعی سرویس ساخته شود.
 
@@ -595,7 +591,7 @@ curl -fsSL https://raw.githubusercontent.com/mia22f/ezpacketpr0/main/start.sh | 
 ابزارهای Node و Worker برای Health Check، Refresh، Sync، Setup و Heartbeat در پنل قرار دارند.
 
 <div align="center" dir="ltr">
-  <img src="svg/architecture.svg" alt="نمای معماری EzPacketPanelPro با مسیرهای متحرک" width="100%" />
+  <img src="svg/architecture.svg" alt="نمای معماری EzPacket با مسیرهای متحرک" width="100%" />
 </div>
 
 ساختار کلی:
@@ -661,13 +657,12 @@ http://127.0.0.1:8080/spider
 
 ---
 
-## 🔗 لینک‌ها
+## 🔗 منبع سازگاری
 
-- GitHub: https://github.com/mia22f/ezpacketpr0
-- Installer: https://raw.githubusercontent.com/mia22f/ezpacketpr0/main/start.sh
+نشانی مخزن و Installer فعلی برای سازگاری حفظ شده‌اند.
 
 </div>
 
 <div align="center">
-  <img src="svg/logo.svg" alt="EzPacketPanelPro" width="320" />
+  <img src="svg/logo.svg" alt="EzPacket" width="320" />
 </div>

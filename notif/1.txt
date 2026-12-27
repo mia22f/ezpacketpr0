@@ -1,2 +1,2 @@
-title: EzPacketPanelPro
-text: به پنل EzPacket خوش آمدید
+title:EzPacket
+text: به نسخه جدید EzPacket خوش آمدید

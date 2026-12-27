@@ -173,7 +173,7 @@ async def deploy_to_vercel(
         # A newly-created project may inherit team-level Vercel Authentication.
         # XHTTP clients cannot follow an SSO redirect, so explicitly make this
         # dedicated relay project public. Do not do this to any pre-existing
-        # user project: project_name is always generated uniquely by SpiderPanel.
+        # user project: project_name is the stable dedicated EzPacket project.
         protection_resp = await client.patch(
             _api_url(f"/v9/projects/{project_name}", team_id),
             headers=headers,
@@ -245,7 +245,7 @@ async def deploy_to_vercel(
                 body_text = probe.text[:500]
                 if (
                     probe.status_code == 200
-                    and "EzPacketPanelPro WebSocket relay is online" in body_text
+                    and "SpiderPanel WebSocket relay is online" in body_text
                     and probe.headers.get("x-spiderpanel-relay") == "healthy"
                 ):
                     break

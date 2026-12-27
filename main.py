@@ -31,7 +31,7 @@ import tempfile
 import logging
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-logger = logging.getLogger("EzPacketPanelPro")
+logger = logging.getLogger("Spider-Gateway")
 
 try:
     import qrcode
@@ -84,7 +84,7 @@ _tm_dump_state = _tm.dump_state
 
 IRAN_TZ = ZoneInfo("Asia/Tehran")
 
-app = FastAPI(title="EzPacketPanelPro", docs_url=None, redoc_url=None)
+app = FastAPI(title="Spider Gateway", docs_url=None, redoc_url=None)
 
 # Import and include xhttp_siz10 router - deferred until globals are defined
 xhttp_router = None
@@ -93,7 +93,7 @@ PANEL_PORT = 8080
 
 
 def _env_port(default: int = PANEL_PORT) -> int:
-    """Return the canonical EzPacketPanelPro listen port.
+    """Return the canonical SpiderPanel listen port.
 
     Provider-injected PORT values are intentionally ignored. The panel itself
     always listens on 8080; a platform reverse proxy may still expose another
@@ -102,16 +102,9 @@ def _env_port(default: int = PANEL_PORT) -> int:
     return PANEL_PORT
 
 
-SECRET_KEY = os.environ.get("SECRET_KEY", "")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
-if not SECRET_KEY:
-    raise RuntimeError("SECRET_KEY must be configured before starting EzPacketPanelPro")
-if not ADMIN_PASSWORD:
-    raise RuntimeError("ADMIN_PASSWORD must be configured before starting EzPacketPanelPro")
-
 CONFIG = {
     "port": PANEL_PORT,
-    "secret": SECRET_KEY,
+    "secret": os.environ.get("SECRET_KEY", "spider-panel-secret-key-v2"),
     # Public host is discovered at runtime. Never use localhost as a public
     # endpoint or as a value embedded in client configs.
     "host": "",
@@ -271,7 +264,7 @@ def _validate_listener_port(port: int, exclude_id: str | None = None) -> None:
         raise HTTPException(status_code=400, detail="Internal Port must be between 1 and 65535")
     owner = _listener_port_in_use(port, exclude_id=exclude_id)
     if owner == "panel":
-        raise HTTPException(status_code=409, detail=f"Internal Port {port} is already used by the EzPacketPanelPro HTTP server")
+        raise HTTPException(status_code=409, detail=f"Internal Port {port} is already used by the EzPacket HTTP server")
     if owner and owner != "invalid":
         raise HTTPException(status_code=409, detail=f"Internal Port {port} is already used by inbound {owner}")
 
@@ -601,7 +594,7 @@ SETTINGS = {
             "enabled": False,
             "channel": "",
             "interval_minutes": 60,
-            "username_prefix": "ezpacket",
+            "username_prefix": "spider",
             "traffic_limit_gb": 0,
             "expire_days": 30,
             "inbound_id": "",
@@ -845,7 +838,7 @@ SESSION_TTL = 60 * 60 * 24 * 7
 def hash_password(pw: str) -> str:
     return hashlib.sha256(f"{pw}{CONFIG['secret']}".encode()).hexdigest()
 
-AUTH = {"password_hash": hash_password(ADMIN_PASSWORD)}
+AUTH = {"password_hash": hash_password(os.environ.get("ADMIN_PASSWORD", "admin"))}
 SESSIONS: dict = {}
 SESSIONS_LOCK = asyncio.Lock()
 
@@ -2104,7 +2097,7 @@ async def startup():
         except Exception as e:
             logger.warning(f"Xray apply on boot failed: {e}")
     log_activity("system", "سرور راه‌اندازی شد", "ok")
-    logger.info(f"EzPacketPanelPro started on port {CONFIG['port']}")
+    logger.info(f"EzPacket started on port {CONFIG['port']}")
     # Include XHTTP router for xhttp-siz10 endpoints (already merged into main.py)
     global xhttp_router
     # router is already defined in this module
@@ -2896,6 +2889,12 @@ def normalize_relay_links() -> int:
     return changed
 
 
+def _ezpacket_remark(value: object) -> str:
+    """Prefix generated client names once, removing old product prefixes."""
+    specific = re.sub(r"^(?:(?:EzPacket|Spider)[ -])+", "", str(value or "").strip(), flags=re.I)
+    return "EzPacket" + ("-" + specific if specific else "")
+
+
 def remote_node_config(node: dict, user: dict, remark_tag: str | None = None) -> str:
     """Build the client config from the remote panel's actual managed TLS+WS data."""
     from urllib.parse import urlsplit
@@ -2929,7 +2928,7 @@ def remote_node_config(node: dict, user: dict, remark_tag: str | None = None) ->
     node_country = str(node.get("country") or "").strip()
     node_ip = str(node.get("public_ip") or node.get("remote_ip") or "").strip()
     node_identity = " ".join(x for x in (node_flag, node_country, node_ip) if x).strip()
-    remark = f"EzPacket-{user.get('username', 'user')} {node_identity}".strip()
+    remark = f"{_ezpacket_remark(user.get('username', 'user'))} {node_identity}".strip()
     if node_label and node_label not in remark:
         remark += f" · {node_label}"
     if remark_tag and remark_tag not in remark:
@@ -3114,6 +3113,8 @@ def generate_vless_link(uuid: str, host: str, remark: str = "EzPacket", protocol
     host = _safe_host(host)
     if not host:
         return ""
+    remark = re.sub(r"^(?:(?:EzPacket|Spider)[ -])+", "", str(remark or "").strip(), flags=re.I)
+    remark = "EzPacket" + ("-" + remark if remark else "")
     if protocol == "vless-ws":
         path = f"/ws/{uuid}"
         params = {
@@ -3316,7 +3317,7 @@ def generate_user_config(user_id: str, user: dict, inbound_id: str = None, addr:
         logger.warning("Skipping config for user %s: invalid config UUID %r", user_id, config_uuid)
         return ""
     username = user.get("username", user_id)
-    rem = f"EzPacket-{username}"
+    rem = _ezpacket_remark(username)
     if remark_tag:
         rem = f"{rem} {remark_tag}"
     if proxy_meta:
@@ -3453,7 +3454,7 @@ def generate_user_config(user_id: str, user: dict, inbound_id: str = None, addr:
         params = ("encryption=none&security=tls&type=ws"
                   f"&host={quote(wdom)}&path={quote(rpath, safe='')}&sni={quote(wdom)}"
                   "&fp=chrome&alpn=http/1.1")
-        rev_rem = quote(f"EzPacket-{username} Reverse".strip())
+        rev_rem = quote(f"{_ezpacket_remark(username)} Reverse".strip())
         return f"vless://{config_uuid}@{wdom}:443?{params}#{rev_rem}"
 
     # ── TUNNEL (user → Railway → CF Worker → site) — path /tunnel/{uuid} ──
@@ -3469,7 +3470,7 @@ def generate_user_config(user_id: str, user: dict, inbound_id: str = None, addr:
             params = ("encryption=none&security=tls&type=ws"
                       f"&host={quote(wdom)}&path={quote(rpath, safe='')}&sni={quote(wdom)}"
                       "&fp=chrome&alpn=http/1.1")
-            rev_rem = quote(f"EzPacket-{username} Reverse".strip())
+            rev_rem = quote(f"{_ezpacket_remark(username)} Reverse".strip())
             return f"vless://{config_uuid}@{wdom}:443?{params}#{rev_rem}"
         # Plain tunnel: user → Railway → Worker → site (path /tunnel/{uuid},
         # addressed to the panel/Railway domain).
@@ -3477,7 +3478,7 @@ def generate_user_config(user_id: str, user: dict, inbound_id: str = None, addr:
         params = ("encryption=none&security=tls&type=ws"
                   f"&host={quote(panel_domain)}&path={quote(tpath, safe='')}&sni={quote(panel_domain)}"
                   "&fp=chrome&alpn=http/1.1")
-        tun_rem = quote(f"EzPacket-{username} Tunnel".strip())
+        tun_rem = quote(f"{_ezpacket_remark(username)} Tunnel".strip())
         return f"vless://{config_uuid}@{panel_domain}:443?{params}#{tun_rem}"
 
     # The managed TLS+WS relay and proxy inbounds can share a configurable
@@ -3669,7 +3670,7 @@ def generate_status_config(user: dict, configs: list) -> str:
 
     # Build remark with real stats (status config identifier)
     # Format: "📊 Status | User: {username} | Used: {used}GB/{total}GB | Days: {days} | Online: {online}"
-    remark_text = f"📊 Status | User: {username} | Used: {used_gb:.1f}GB/{total_gb:.1f}GB | Days: {expire_days} | Online: {online_users}"
+    remark_text = f"{_ezpacket_remark(username)} Status | Used: {used_gb:.1f}GB/{total_gb:.1f}GB | Days: {expire_days} | Online: {online_users}"
     remark = quote(remark_text)
 
     # Try to find a TLS WS/XHTTP config to copy transport from
@@ -3758,7 +3759,8 @@ def _worker_configs(user_id: str, user: dict, inbound: dict, stored_path: str, b
     # Canonical route shared by the generator, Worker and every subscription.
     wpath = f"/ws/{cfg_uuid}"
     uname = str(user.get("username") or user_id)
-    remark = quote(f"EzPacket-{uname}{(' ' + str(base_remark)) if base_remark and not str(base_remark).startswith('EzPacket-') else ''}")
+    suffix = re.sub(r'^(?:(?:EzPacket|Spider)[ -])+', '', str(base_remark or '').strip(), flags=re.I)
+    remark = quote(f"{_ezpacket_remark(uname)}{(' ' + suffix) if suffix else ''}")
 
     params = (
         "encryption=none"
@@ -4157,7 +4159,7 @@ TGProxy = MTProtoProxyServer
 
 @app.get("/")
 async def root():
-    return {"service": "EzPacketPanelPro", "version": "11.0", "status": "active"}
+    return {"service": "EzPacket Gateway", "version": "11.0", "status": "active"}
 
 
 @app.get("/healthz")
@@ -4165,7 +4167,7 @@ async def healthz():
     """Provider-neutral health check endpoint; never blocks on public-domain discovery."""
     return {
         "ok": True,
-        "service": "EzPacketPanelPro",
+        "service": "EzPacket",
         "port": CONFIG.get("port", 8080),
         "public_domain_ready": bool(get_host()),
     }
@@ -4499,7 +4501,8 @@ async def link_page(uuid: str, request: Request):
     headers = {
         "profile-title": quote(username),
         "profile-update-interval": "12",
-                # Standard subscription-userinfo header: lets clients (v2rayNG, Clash,
+        "support-url": "https://t.me/ezpacket",
+        # Standard subscription-userinfo header: lets clients (v2rayNG, Clash,
         # Hiddify, …) show the real used/total/expiry straight from the
         # panel's own numbers instead of guessing.
         "subscription-userinfo": (
@@ -4667,7 +4670,8 @@ async def sub_group_subscription(uuid_key: str, request: Request):
         media_type="text/plain",
         headers={
             "profile-title": quote(sub["name"]),
-                        "profile-update-interval": "12",
+            "support-url": "https://t.me/ezpacket",
+            "profile-update-interval": "12",
         }
     )
 
@@ -4801,7 +4805,7 @@ async def regenerate_panel_api_key(_=Depends(require_auth)):
         SETTINGS["security_token"] = new_key
         SETTINGS["panel_api_key_rotated_at"] = datetime.now().isoformat()
     await save_state()
-    log_activity("auth", "EzPacketPanelPro API Key regenerated", "warn")
+    log_activity("auth", "EzPacket API Key regenerated", "warn")
     return {"ok": True, "api_key": new_key, "prefix": "spdr_", "rotated_at": SETTINGS.get("panel_api_key_rotated_at")}
 
 
@@ -7997,7 +8001,7 @@ def _validate_backup_payload(payload: dict) -> dict:
     # accidentally imported over a live installation.
     required_any = ("users", "settings", "links", "inbounds", "groups", "worker")
     if not any(k in state for k in required_any):
-        raise HTTPException(status_code=400, detail="این فایل بکاپ EzPacketPanelPro نیست")
+        raise HTTPException(status_code=400, detail="این فایل بکاپ EzPacket نیست")
 
     # Keep only the expected container/value shapes. Individual records remain
     # intentionally schema-compatible with older panel versions.
@@ -8018,7 +8022,7 @@ async def download_backup(_=Depends(require_auth)):
     """Download the complete current SpiderPanel state as a JSON file."""
     payload = _build_backup_payload()
     body = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
-    filename = "ezpacketpanelpro-backup-" + datetime.now().strftime("%Y-%m-%d-%H-%M-%S") + ".json"
+    filename = "spider-panel-backup-" + datetime.now().strftime("%Y-%m-%d-%H-%M-%S") + ".json"
     return Response(
         content=body,
         media_type="application/json; charset=utf-8",
@@ -11714,7 +11718,7 @@ async def config_generator(request: Request, _=Depends(require_auth)):
     protocol = str(body.get("protocol", "vless")).lower()
     host = str(body.get("host", get_host())).strip()
     config_uuid = str(body.get("uuid") or generate_uuid())
-    remark = str(body.get("remark", "Generated"))
+    remark = _ezpacket_remark(body.get("remark", "Generated"))
 
     if protocol not in USER_PROTOCOLS:
         raise HTTPException(status_code=400, detail=f"Invalid protocol. Must be one of: {', '.join(USER_PROTOCOLS)}")
@@ -12593,7 +12597,7 @@ async def scan_railway_ips(_=Depends(require_auth)):
 # ══════════════════════════════════════════════════════════════════════════════
 
 CF_API = "https://api.cloudflare.com/client/v4"
-CF_TOKEN_LINK = "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_kv_storage%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=EzPacketPanelPro-Token"
+CF_TOKEN_LINK = "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_kv_storage%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=spider-Token"
 
 # Worker script deployed to the user's Cloudflare account lives in the project
 # at worker/worker.js (source of truth; deployment uploads it as _worker.js).
@@ -12720,15 +12724,19 @@ async def _ensure_worker_kv() -> str | None:
     if existing:
         return existing
     wname = str(WORKER.get("worker_name") or "").strip()
-    kv_title = f"{wname}-db" if wname else "ezpacket-worker-kv"
+    project_base = str(WORKER.get("pages_project_name") or wname).strip()
+    resource_base = project_base or "ezpacketpanelultra"
+    kv_title = f"{resource_base}-db"
     # List existing namespaces, reuse ours if a previous deploy created it.
     code, data = await _cf_api("GET", f"/accounts/{acct}/storage/kv/namespaces", cf_token, email="")
     if code == 200:
+        legacy_titles = {f"{wname}-db", f"ezpacket-{wname}-db"} if wname and not wname.startswith("ezpacket-") else set()
         for ns in (data.get("result") or []):
-            if ns.get("title") == kv_title:
+            found_title = str(ns.get("title") or "")
+            if found_title == kv_title or found_title in legacy_titles:
                 async with WORKER_LOCK:
                     WORKER["kv_namespace_id"] = ns.get("id")
-                    WORKER["kv_namespace_title"] = kv_title
+                    WORKER["kv_namespace_title"] = found_title
                 asyncio.create_task(save_state())
                 return ns.get("id")
     # Create a fresh dedicated namespace for this worker.
@@ -12760,15 +12768,19 @@ async def _ensure_tunnel_kv() -> str | None:
     if existing:
         return existing
     wname = str(WORKER.get("worker_name") or "").strip()
-    base = f"{wname}-db" if wname else "ezpacket-worker-kv"
+    project_base = str(WORKER.get("pages_project_name") or wname).strip()
+    resource_base = project_base or "ezpacketpanelultra"
+    base = f"{resource_base}-db"
     kv_title = f"{base}-tunnel"  # e.g. spider-a1b2c3-db-tunnel
     code, data = await _cf_api("GET", f"/accounts/{acct}/storage/kv/namespaces", cf_token, email="")
     if code == 200:
+        legacy_titles = {f"{wname}-db-tunnel", f"ezpacket-{wname}-db-tunnel"} if wname and not wname.startswith("ezpacket-") else set()
         for ns in (data.get("result") or []):
-            if ns.get("title") == kv_title:
+            found_title = str(ns.get("title") or "")
+            if found_title == kv_title or found_title in legacy_titles:
                 async with WORKER_LOCK:
                     WORKER["tunnel_kv_namespace_id"] = ns.get("id")
-                    WORKER["tunnel_kv_namespace_title"] = kv_title
+                    WORKER["tunnel_kv_namespace_title"] = found_title
                 asyncio.create_task(save_state())
                 return ns.get("id")
     code, data = await _cf_api(
@@ -12800,15 +12812,19 @@ async def _ensure_reverse_kv() -> str | None:
     if existing:
         return existing
     wname = str(WORKER.get("worker_name") or "").strip()
-    base = f"{wname}-db" if wname else "ezpacket-worker-kv"
+    project_base = str(WORKER.get("pages_project_name") or wname).strip()
+    resource_base = project_base or "ezpacketpanelultra"
+    base = f"{resource_base}-db"
     kv_title = f"{base}-reverse"  # e.g. spider-a1b2c3-db-reverse
     code, data = await _cf_api("GET", f"/accounts/{acct}/storage/kv/namespaces", cf_token, email="")
     if code == 200:
+        legacy_titles = {f"{wname}-db-reverse", f"ezpacket-{wname}-db-reverse"} if wname and not wname.startswith("ezpacket-") else set()
         for ns in (data.get("result") or []):
-            if ns.get("title") == kv_title:
+            found_title = str(ns.get("title") or "")
+            if found_title == kv_title or found_title in legacy_titles:
                 async with WORKER_LOCK:
                     WORKER["reverse_kv_namespace_id"] = ns.get("id")
-                    WORKER["reverse_kv_namespace_title"] = kv_title
+                    WORKER["reverse_kv_namespace_title"] = found_title
                 asyncio.create_task(save_state())
                 return ns.get("id")
     code, data = await _cf_api(
@@ -12835,10 +12851,15 @@ async def _ensure_worker_pages_project(kv_id: str | None, tunnel_kv_id: str | No
     acct = str(WORKER.get("account_id") or "").strip()
     token = str(WORKER.get("token") or "").strip()
     name = str(WORKER.get("pages_project_name") or WORKER.get("worker_name") or "").strip().lower()
-    if not acct or not token or not name:
-        return {"ok": False, "detail": "Cloudflare account, token or Pages project name missing"}
+    if not acct or not token:
+        return {"ok": False, "detail": "Cloudflare account or token missing"}
+    if not name:
+        name = "ezpacketpanelultra"
+        async with WORKER_LOCK:
+            WORKER["pages_project_name"] = name
+            WORKER["worker_name"] = name
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", name):
-        name = "spider-" + secrets.token_hex(3)
+        name = "ezpacketpanelultra"
         async with WORKER_LOCK:
             WORKER["pages_project_name"] = name
             WORKER["worker_name"] = name
@@ -12885,6 +12906,11 @@ async def _ensure_worker_pages_project(kv_id: str | None, tunnel_kv_id: str | No
             return {"ok": False, "detail": f"Pages binding update failed: {udata} "[:500]}
         return {"ok": True, "project": project, "status": ucode}
 
+    # All newly created Pages projects use the stable EzPacket project name.
+    name = "ezpacketpanelultra"
+    async with WORKER_LOCK:
+        WORKER["pages_project_name"] = name
+        WORKER["worker_name"] = name
     # Create a new Direct Upload Pages project.
     payload = {
         "name": name,
@@ -12984,7 +13010,7 @@ async def _worker_deploy() -> tuple:
     body = bytearray()
     body += field("branch", "main")
     body += field("commit_dirty", "false")
-    body += field("commit_message", "EzPacketPanelPro managed worker deploy")
+    body += field("commit_message", "EzPacket managed worker deploy")
     body += field("manifest", manifest)
     body += (
         f"--{boundary}\r\n"
@@ -13608,7 +13634,7 @@ def _vercel_config_for_user(user_id: str, user: dict, domain: str) -> str:
         f"&sni={quote(domain, safe='')}"
         "&fp=chrome&alpn=http%2F1.1"
     )
-    return f"vless://{cfg_uuid}@{domain}:443?{params}#{quote('EzPacket-' + username + ' Vercel', safe='')}"
+    return f"vless://{cfg_uuid}@{domain}:443?{params}#{quote(_ezpacket_remark(username) + ' Vercel', safe='')}"
 
 
 def _vercel_public() -> dict:
@@ -13666,7 +13692,7 @@ async def vercel_domain_deploy(request: Request, _=Depends(require_auth)):
         VERCEL["last_error"] = ""
         VERCEL["deploying"] = True
 
-    project_name = "ezpacket-ws-" + secrets.token_hex(4)
+    project_name = "ezpacketpanelultra"
     relay_path = "/ws/vl"
     deployed_attempted = False
     try:
@@ -13798,7 +13824,7 @@ def _worker_domain_configs() -> list[dict]:
             "user_id": str(uid),
             "username": str(user.get("username") or uid),
             "active": str(user.get("status") or "active").lower() == "active",
-            "config": f"vless://{config_uuid}@{domain}:443?{params}#{quote('EzPacket-' + username + ' Worker', safe='')}",
+            "config": f"vless://{config_uuid}@{domain}:443?{params}#{quote(_ezpacket_remark(username) + ' Worker', safe='')}",
         })
     return configs
 
@@ -13996,9 +14022,7 @@ async def worker_setup(request: Request, _=Depends(require_auth)):
             )
         raise HTTPException(status_code=400, detail=detail)
 
-    worker_name = str(body.get("worker_name") or "").strip().lower()
-    if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", worker_name or ""):
-        worker_name = "ezpacket-" + secrets.token_hex(3)
+    worker_name = "ezpacketpanelultra"
 
     stable_domain = f"{worker_name}.pages.dev"
 
@@ -15682,7 +15706,7 @@ def _bot_cfg() -> dict:
     ch.setdefault("enabled", False)
     ch.setdefault("channel", "")
     ch.setdefault("interval_minutes", 60)
-    ch.setdefault("username_prefix", "ezpacket")
+    ch.setdefault("username_prefix", "spider")
     ch.setdefault("traffic_limit_gb", 0)
     ch.setdefault("expire_days", 30)
     ch.setdefault("inbound_id", "")
@@ -15942,7 +15966,7 @@ async def _delete_bot_user(user_id: str) -> None:
 
 
 def _make_bot_username(prefix: str) -> str:
-    safe = re.sub(r"[^A-Za-z0-9_-]+", "-", str(prefix or "ezpacket")).strip("-_")[:18] or "ezpacket"
+    safe = re.sub(r"[^A-Za-z0-9_-]+", "-", str(prefix or "spider")).strip("-_")[:18] or "spider"
     return f"{safe}-{datetime.now().strftime('%m%d%H%M%S')}-{secrets.token_hex(2)}"[:40]
 
 
@@ -16051,7 +16075,7 @@ async def _channel_bot_run_once() -> dict:
         channel_url = channel_input
     inbound_id = str(ch.get("inbound_id") or _bot_default_inbound_id()).strip()
     body = {
-        "username": _make_bot_username(ch.get("username_prefix") or "ezpacket"),
+        "username": _make_bot_username(ch.get("username_prefix") or "spider"),
         "traffic_limit_gb": max(0.0, float(ch.get("traffic_limit_gb") or 0)),
         "expire_days": max(0, int(ch.get("expire_days") or 0)),
         "inbound_id": inbound_id or None,
@@ -16067,7 +16091,7 @@ async def _channel_bot_run_once() -> dict:
     qr_png = _subscription_qr_bytes(sub_url)
     channel_link = _html_tag_link(channel_label or "Channel", channel_url)
     caption = (
-        f"<b>EzPacketPanelPro</b>\n"
+        f"<b>🔒 EzPacket</b>\n"
         f"👤 <code>{username}</code>\n"
         f"🔗 {_html_tag_link('لینک ساب', sub_url)}\n"
         f"📣 {channel_link}"
@@ -16191,7 +16215,7 @@ def _sell_main_menu_markup():
 
 
 async def _sell_bot_send_main_menu(token: str, chat_id, welcome: str | None = None):
-    text = str(welcome or "🕷 <b>EzPacketPanelPro Shop</b>\n\nیکی از بخش‌های زیر را انتخاب کنید:")
+    text = str(welcome or "🔒 <b>EzPacket Shop</b>\n\nیکی از بخش‌های زیر را انتخاب کنید:")
     sent = await _telegram_send_message(token, chat_id, text, reply_markup=_sell_main_menu_markup())
     return await _sell_bot_track_customer_message(chat_id, sent, "menu")
 
@@ -17502,7 +17526,7 @@ async def bot_config_save(request: Request, _=Depends(require_auth)):
     ch["enabled"] = bool(ch_in.get("enabled", ch.get("enabled")))
     ch["channel"] = str(ch_in.get("channel", ch.get("channel")) or "").strip()[:300]
     ch["interval_minutes"] = max(1, min(int(ch_in.get("interval_minutes", ch.get("interval_minutes") or 60)), 10080))
-    ch["username_prefix"] = str(ch_in.get("username_prefix", ch.get("username_prefix") or "ezpacket")).strip()[:24] or "ezpacket"
+    ch["username_prefix"] = str(ch_in.get("username_prefix", ch.get("username_prefix") or "spider")).strip()[:24] or "spider"
     ch["traffic_limit_gb"] = max(0.0, float(ch_in.get("traffic_limit_gb", ch.get("traffic_limit_gb") or 0) or 0))
     ch["expire_days"] = max(0, int(ch_in.get("expire_days", ch.get("expire_days") or 0) or 0))
     # An empty inbound means "use the default TLS+WS transport"; anything else
