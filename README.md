@@ -48,7 +48,7 @@ The globe gives the README a visual network overview. Its routes and node pulses
 
 ## ✦ Why EzPacket?
 
-The `/spider` route, `SPIDER_*` settings, and existing installer source URLs remain compatibility identifiers.
+The admin panel is available at `/adminezpacket`. The old `/spider` URL permanently redirects there for existing bookmarks. Legacy `SPIDER_*` settings and installer source URLs remain supported.
 
 EzPacket brings the operational pieces of a proxy service into one panel: users, subscriptions, generated links, QR codes, nodes, workers, scanners, and Telegram automation.
 
@@ -130,7 +130,8 @@ Typical user-facing flows include:
 
 ```text
 Panel
-  ├─ /spider                → main panel (legacy route retained for compatibility)
+  ├─ /adminezpacket         → main admin panel
+  ├─ /spider                → permanent redirect to /adminezpacket
   ├─ /login                 → login page
   ├─ /dashboard             → dashboard page
   ├─ /link/<uuid>           → user link view
@@ -431,7 +432,7 @@ python -m uvicorn main:app --host 0.0.0.0 --port 8080
 Then open:
 
 ```text
-http://127.0.0.1:8080/spider
+http://127.0.0.1:8080/adminezpacket
 ```
 
 For production or public subscriptions, use the real public hostname rather than `127.0.0.1` / `localhost` in user-facing links.
@@ -459,7 +460,7 @@ The existing repository and installer source URLs remain configured for compatib
 
 ## ✦ EzPacket چیست؟
 
-مسیر `/spider`، تنظیمات `SPIDER_*` و نشانی‌های فعلی Installer برای سازگاری حفظ شده‌اند.
+پنل مدیریت از مسیر `/adminezpacket` در دسترس است. مسیر قدیمی `/spider` برای حفظ نشانک‌های قبلی به‌صورت دائمی به آن هدایت می‌شود. تنظیمات قدیمی `SPIDER_*` و نشانی‌های Installer همچنان پشتیبانی می‌شوند.
 
 **EzPacket** یک پنل مدیریتی برای مدیریت کاربران، اشتراک‌ها، کانفیگ‌ها، نودها، اسکنرها و اتوماسیون تلگرام است. رابط کاربری برای دسکتاپ و موبایل طراحی شده و پورت اصلی پنل روی **8080** ثابت است.
 
@@ -640,7 +641,7 @@ python -m uvicorn main:app --host 0.0.0.0 --port 8080
 سپس:
 
 ```text
-http://127.0.0.1:8080/spider
+http://127.0.0.1:8080/adminezpacket
 ```
 
 برای لینک‌های عمومی و Subscription از Domain واقعی استفاده کنید، نه `localhost`.
@@ -666,3 +667,25 @@ http://127.0.0.1:8080/spider
 <div align="center">
   <img src="svg/logo.svg" alt="EzPacket" width="320" />
 </div>
+## Store Management API v1
+
+Store credentials are managed by the panel's authenticated admin principal: `POST /api/store/v1/credentials` issues an independently revocable credential, `GET /api/store/v1/credentials` lists that admin's metadata, `POST /api/store/v1/credentials/rotate` rotates the credential named by `credential_id`, and `DELETE /api/store/v1/credentials` revokes the named credential. This panel has one admin role and no separate owner or durable multi-admin identity; credential ownership uses a stable opaque ID for that existing admin principal, not a session token or raw secret. Older stored credential metadata is migrated to this principal on state load. The secret is returned once and persisted only as a salted PBKDF2-HMAC-SHA256 digest. Store requests use `Authorization: Bearer <credential>` only under `/api/store/v1`.
+
+Implemented storefront routes and scopes are `GET /api/store/v1/inbounds` (`inbounds:read`), `GET /api/store/v1/users/{user_id}` (`users:read`), `POST /api/store/v1/users/probe` (`users:probe`), `POST /api/store/v1/users` (`users:create`), and `PATCH /api/store/v1/users/{user_id}` (`users:edit`). The inbound response contains only id, name, protocol and enabled. Store user create/edit operate on local panel state and bind each user to the issuing credential's opaque `manager_ref`; probe invokes that same local create service and removes its temporary user/link in cleanup. Node, Worker and Xray provisioning is not performed by these Store routes.
+
+The Store credentials and local users remain listable/revocable after an admin session changes because they belong to the same single admin principal. Each credential still receives its own opaque `manager_ref`, which isolates the users created through that credential; rotation retains the existing manager reference. A storefront random-panel operation is not exposed: the owner must specify whether “panel” means an existing Node or another resource, along with the target selection and permitted domain/credential source. No remote panel is inferred or provisioned.
+# Ultra control plane (local source configuration)
+
+The optional central Beta connection uses a separate `ezpck_` token and does not change the legacy `spdr_` replication key or the independent `st_` Store credential. Configure the Ultra deployment with `PUBLIC_BASE_URL=https://<exact-public-ultra-origin>` and `EZPACKET_BETA_BASE_URL=https://<exact-beta-origin>`. Both values must be HTTPS origins without a path, query, fragment, credentials, or explicit port. After logging into the existing admin password, `/token` asks for a distinct token-page password (14 characters minimum), then accepts the short-lived pairing code created by the Beta owner. The complete admin panel remains at `/adminezpacket`.
+
+Ultra persists the token-page password as PBKDF2-SHA256 and validates the `ezpck_` token using a salted PBKDF2 digest. Beta must set `ULTRA_API_TOKEN_ENCRYPTION_KEY` to a unique random Base64 value decoding to exactly 32 bytes; it encrypts the callable token with AES-GCM in D1. Do not reuse either Store encryption key or put a live value in this repository. Generate a deployment value with `openssl rand -base64 32`.
+
+The current local control-plane endpoints are `/api/ultra/enroll` (pair/rotate), `/api/ultra/v1/inbounds`, `/api/ultra/v1/settings`, `/api/ultra/v1/users` and user read/edit, plus Beta owner routes under `/api/admin/ultra`. Apply migration `0006_ultra_control_plane.sql` before using them. Pairing codes expire after ten minutes and are single-use. The owner must create a fresh pairing code for each rotation. Local sources do not establish public DNS ownership or resolve DNS to prove a registered hostname cannot later point at a private address; use a dedicated public HTTPS hostname and network egress controls in deployment.
+
+## پنل مرکزی Ultra
+
+اتصال اختیاری Beta از توکن مستقل `ezpck_` استفاده می‌کند و کلید قدیمی replication با پیشوند `spdr_` یا اعتبارنامه مستقل Store با پیشوند `st_` را تغییر نمی‌دهد. در Ultra مقدارهای `PUBLIC_BASE_URL=https://<origin دقیق Ultra>` و `EZPACKET_BETA_BASE_URL=https://<origin دقیق Beta>` را تنظیم کنید. هر دو باید origin عمومی HTTPS و بدون مسیر، query، fragment، نام کاربری/گذرواژه یا پورت صریح باشند. پس از ورود با گذرواژه فعلی مدیر، صفحه `/token` گذرواژه جداگانه‌ای با حداقل ۱۴ نویسه می‌خواهد؛ صفحه کامل مدیریت همچنان از `/adminezpacket` در دسترس است.
+
+در Beta، secret مستقل `ULTRA_API_TOKEN_ENCRYPTION_KEY` را با مقدار تصادفی Base64 که دقیقاً به ۳۲ بایت تبدیل شود تنظیم کنید؛ برای نمونه `openssl rand -base64 32`. این مقدار نباید با کلیدهای رمزگذاری Store یکی باشد یا در مخزن ثبت شود. پیش از استفاده migration شمارهٔ ۰۰۰۶ را اعمال کنید. برای هر rotation کد اتصال تازه‌ای با مهلت ده دقیقه بسازید.
+
+در Ultra نیز کلید مستقل `ULTRA_PENDING_TOKEN_ENCRYPTION_KEY` را با مقدار تصادفی Base64 از دقیقاً ۳۲ بایت تعریف کنید (`openssl rand -base64 32`). این کلید فقط رمزمتن AES-GCM توکن pending را در state می‌سازد؛ AAD شناسهٔ instance و درخواست را مقید می‌کند. کلید باید پیش از ساخت توکن موجود باشد. اگر کلید گم یا ناسازگار شود، retry fail closed می‌شود و pending را بدون بررسی اپراتور حذف نکنید؛ اعتبار فعال قبلی حفظ می‌شود.

@@ -4,15 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>EzPacket</title>
-<meta name="theme-color" content="#eef4fb">
+<meta name="theme-color" content="#090909">
 <script>
-/* تم قبل از اولین رندر اعمال می‌شود: پیش‌فرض روشن، بدون فلش شب→روز هنگام رفرش */
+/* تم پیش‌فرض تیره است؛ انتخاب ذخیره‌شده کاربر همیشه اولویت دارد. */
 (function(){
   try{
-    if (localStorage.getItem("spider-theme-v2") === "dark"){
+    if (localStorage.getItem("ezpacket-user-low-power") === "on"){
+      document.documentElement.setAttribute("data-low-power", "");
+    }
+    if (localStorage.getItem("spider-theme-v2") !== "light"){
       document.documentElement.setAttribute("data-theme","dark");
       var m = document.querySelector('meta[name="theme-color"]');
-      if (m) m.setAttribute("content","#01091a");
+      if (m) m.setAttribute("content","#090909");
     }
   }catch(e){}
 })();
@@ -235,6 +238,7 @@ body[data-tab="tab-configs"] .site-foot { display: none; }
 .lang-btn.switching .lang-text-wrap span{opacity:0;transform:translateY(8px) scale(.9)}
 
 .brand-center{text-align:center;position:relative;z-index:2;padding:8px 0 2px}
+.brand-logo{display:block;width:clamp(48px,12vw,64px);height:clamp(48px,12vw,64px);object-fit:contain;margin:0 auto 8px;border-radius:15px;border:1px solid rgba(255,255,255,.18);box-shadow:0 5px 18px rgba(0,0,0,.22)}
 .brand-title{
   font-family:"Roboto","Vazirmatn",system-ui,sans-serif;
   font-size:clamp(34px,9.5vw,48px);
@@ -890,7 +894,7 @@ body[data-tab="tab-configs"] .site-foot { display: none; }
 .social-icon{width:48px;height:48px;border-radius:16px;display:flex;align-items:center;justify-content:center;transition:transform .4s cubic-bezier(.16,1,.3,1);position:relative;z-index:1}
 .social-icon svg{width:24px;height:24px}
 .social-name{font-size:12px;font-weight:800;position:relative;z-index:1}
-.social-tg .social-icon{background:linear-gradient(145deg,#2AABEE,#1a8bc7);color:#fff}
+.social-tg .social-icon{background:linear-gradient(145deg,#ef233c,#b51227);color:#fff}
 .social-yt .social-icon{background:linear-gradient(145deg,#ff2b2b,#c40000);color:#fff}
 .social-gh .social-icon{background:linear-gradient(145deg,#3d444d,#24292f);color:#fff}
 :root:not([data-theme=dark]) .social-gh .social-icon{background:linear-gradient(145deg,#24292f,#0d1117)}
@@ -1546,11 +1550,11 @@ button,
 
 <style id="night-blue-palette">
 /* رنگ SVGهای ثابت (حلقه مصرف و ساعت) فقط در حالت شب هم‌رنگ پالت جدید می‌شوند */
-:root[data-theme=dark] #fluffyGrad stop:nth-child(1){stop-color:#0a96fd}
-:root[data-theme=dark] #fluffyGrad stop:nth-child(2){stop-color:#6fcbff}
-:root[data-theme=dark] #clockGrad stop:nth-child(1){stop-color:#6fcbff}
-:root[data-theme=dark] #clockGrad stop:nth-child(2){stop-color:#0a96fd}
-:root[data-theme=dark] #clockGrad stop:nth-child(3){stop-color:#2db0fd}
+:root[data-theme=dark] #fluffyGrad stop:nth-child(1){stop-color:#ef233c}
+:root[data-theme=dark] #fluffyGrad stop:nth-child(2){stop-color:#ff8996}
+:root[data-theme=dark] #clockGrad stop:nth-child(1){stop-color:#ff8996}
+:root[data-theme=dark] #clockGrad stop:nth-child(2){stop-color:#ef233c}
+:root[data-theme=dark] #clockGrad stop:nth-child(3){stop-color:#ff6678}
 </style>
 
 <style id="light-theme-zero-lag">
@@ -1872,7 +1876,7 @@ html.theme-transition *::after{
 .qr-band::before,.qr-glow::before{
   content:"";position:absolute;left:50%;top:50%;width:220%;height:220%;
   transform:translate(-50%,-50%);
-  background:conic-gradient(from 0deg,transparent 0 200deg,#22c55e 280deg,#22d3ee 336deg,#fff 360deg);
+  background:conic-gradient(from 0deg,transparent 0 200deg,#22c55e 280deg,#ef233c 336deg,#fff 360deg);
   animation:qrRingSpin 3s linear infinite paused;will-change:transform;
 }
 .modal-overlay.show .qr-band{opacity:1}
@@ -1973,7 +1977,7 @@ html.theme-transition *::after{
 /* یک موج نرم که یک بار از دور QR پخش می‌شود (لحظه‌ی «آماده شد») */
 .modal-box .qr-ring::after{
   content:"";position:absolute;inset:-5px;border-radius:19px;z-index:0;pointer-events:none;opacity:0;
-  border:2px solid rgba(34,211,238,.6);
+  border:2px solid rgba(239,35,60,.6);
 }
 #qrModal.show .qr-ring::after{animation:qrRipple 1.5s cubic-bezier(.2,.7,.2,1) .95s both}
 @keyframes qrRipple{
@@ -1997,7 +2001,7 @@ html.theme-transition *::after{
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;opacity:0;
   background:
     radial-gradient(ellipse 85% 55% at 50% 0%, rgba(var(--accent2-rgb),.34), transparent 70%),
-    radial-gradient(ellipse 70% 40% at 50% 100%, rgba(34,211,238,.14), transparent 70%);
+    radial-gradient(ellipse 70% 40% at 50% 100%, rgba(239,35,60,.14), transparent 70%);
 }
 #qrModal.show .modal-box::before{
   opacity:1;
@@ -2091,7 +2095,7 @@ html.theme-transition *::after{
 #qrModal.show .qr-ring{animation:qrPop2 1.1s cubic-bezier(.22,1,.36,1) .12s backwards}
 
 /* درخشش دور QR: به‌جای بلورِ سنگین، سایه‌ی رنگی نرم */
-.qr-glow{filter:none;background:transparent;box-shadow:0 0 24px 3px rgba(34,211,238,.34),0 0 46px 10px rgba(34,197,94,.14)}
+.qr-glow{filter:none;background:transparent;box-shadow:0 0 24px 3px rgba(239,35,60,.28),0 0 46px 10px rgba(34,197,94,.14)}
 .qr-glow::before{display:none}
 #qrModal.show .qr-glow{opacity:.8}
 
@@ -2149,7 +2153,7 @@ html.theme-transition *::after{
 .modal-box .qr-card .qr-ring{margin:0 auto}
 #qrModal.show .qr-card{animation:qrUp .8s cubic-bezier(.22,1,.36,1) .06s backwards}
 /* درخشش دور QR داخل کارت می‌ماند، ظریف‌تر */
-.qr-glow{box-shadow:0 0 18px 2px rgba(34,211,238,.30),0 0 30px 6px rgba(34,197,94,.12)}
+.qr-glow{box-shadow:0 0 18px 2px rgba(239,35,60,.24),0 0 30px 6px rgba(34,197,94,.12)}
 
 /* ---------- محو شدن نرم‌تر: یک منحنی ملایم برای همه‌چیز، بدون پرش ---------- */
 #qrModal .modal-box::after{
@@ -2229,8 +2233,102 @@ html.theme-transition *::after{
   .sub-copy-btn.success::after{animation:none!important}
 }
 </style>
+<style id="ezpacket-red-neutral-palette">
+/* EzPacket customer palette: charcoal, red, white and neutral grays. */
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#090909;--bg2:#121212;--card:#171717;--card2:#202020;
+  --border:#3b3b3b;--text:#f5f5f5;--muted:#b8b8b8;
+  --bright:#ef233c;--bright2:#ff334f;--bright3:#ff6678;--deep:#b51227;
+  --success:#22c55e;--danger:#ef4444;--orange:#f59e0b;
+  --accent-rgb:239,35,60;--accent2-rgb:255,77,95;
+  --btn-white-bg:linear-gradient(180deg,#2b2b2b,#191919);--btn-white-text:#fff;
+  --btn-white-border:rgba(255,77,95,.55);--btn-white-shadow:0 4px 16px -6px rgba(239,35,60,.34),inset 0 1px 0 rgba(255,255,255,.1);
+  --btn-icon-color:#ff6678;--btn-icon-hover:#fff;
+  --box-bg:linear-gradient(180deg,#292929,#1c1c1c);--box-border:rgba(255,77,95,.34);
+  --box-shadow:0 4px 16px -6px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);
+  --box-text:#f5f5f5;--box-muted:#c2c2c2;--box-icon:#ff6678;
+  --box-hl-bg:linear-gradient(180deg,#3a2024,#28191b);--box-hl-border:rgba(255,77,95,.65);
+  --fluffy-bg:radial-gradient(ellipse 90% 60% at 50% -10%,rgba(239,35,60,.17),transparent 60%),linear-gradient(180deg,#292929,#171717);
+  --fluffy-border:rgba(255,77,95,.42);--fluffy-shadow:0 14px 40px -10px rgba(0,0,0,.55),0 0 22px -8px rgba(239,35,60,.18),inset 0 1px 0 rgba(255,255,255,.08);
+  --input-bg:linear-gradient(180deg,#111,#191919);--input-border:rgba(255,77,95,.3);
+  --sub-card-bg:linear-gradient(180deg,rgba(239,35,60,.1),rgba(255,255,255,.015));--sub-card-border:rgba(255,77,95,.34);
+  --nav-bg:linear-gradient(180deg,rgba(27,27,27,.99),rgba(10,10,10,.99));--nav-border:rgba(255,77,95,.35);--nav-inactive:#a7a7a7;
+  --modal-bg:linear-gradient(180deg,#202020,#111);--web-color:rgba(255,255,255,.035);--web-fade:rgba(12,12,12,.95);
+  --body-gradient:radial-gradient(ellipse 75% 38% at 50% 100%,rgba(239,35,60,.12),transparent 70%),linear-gradient(180deg,#090909 0%,#101010 62%,#191919 100%);
+  --body-before:radial-gradient(circle at 85% 12%,rgba(239,35,60,.12),transparent 40%),radial-gradient(circle at 10% 5%,rgba(255,255,255,.035),transparent 38%);
+  --hero-bg:linear-gradient(180deg,rgba(239,35,60,.09),rgba(255,255,255,.015));--hero-border:rgba(255,77,95,.35);--hero-shadow:0 8px 32px -10px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);
+  --toast-bg:linear-gradient(180deg,#fff,#ededed);--toast-text:#191919;--toast-shadow:0 10px 32px -6px rgba(0,0,0,.5);
+  --brand-grad:linear-gradient(100deg,#fff 0%,#ff6678 32%,#ef233c 65%,#fff 100%);--brand-sub-color:#ff8996;
+  --wave-1:rgba(239,35,60,.22);--wave-2:rgba(255,255,255,.08);
+}
+:root:not([data-theme=dark]){
+  color-scheme:light;
+  --bg:#f3f3f3;--bg2:#e8e8e8;--card:#fff;--card2:#f7f7f7;
+  --border:#d2d2d2;--text:#191919;--muted:#555;
+  --bright:#c9142b;--bright2:#e5233b;--bright3:#f05265;--deep:#a30f22;
+  --success:#15803d;--danger:#dc2626;--orange:#b45309;
+  --accent-rgb:201,20,43;--accent2-rgb:229,35,59;
+  --btn-white-bg:linear-gradient(180deg,#fff,#ededed);--btn-white-text:#191919;
+  --btn-white-border:rgba(201,20,43,.38);--btn-white-shadow:0 5px 16px -6px rgba(0,0,0,.16),inset 0 1px 0 #fff;
+  --btn-icon-color:#b51227;--btn-icon-hover:#7f0d1c;
+  --box-bg:#fff;--box-border:#dedede;--box-shadow:0 4px 14px -5px rgba(0,0,0,.13),inset 0 1px 0 #fff;
+  --box-text:#202020;--box-muted:#555;--box-icon:#c9142b;--box-hl-bg:linear-gradient(180deg,#fff,#f5e9eb);--box-hl-border:rgba(201,20,43,.4);
+  --fluffy-bg:radial-gradient(ellipse 90% 60% at 50% -10%,rgba(239,35,60,.09),transparent 60%),linear-gradient(180deg,#f2f2f2,#e5e5e5);
+  --fluffy-border:rgba(201,20,43,.28);--fluffy-shadow:0 12px 34px -12px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.8);
+  --input-bg:linear-gradient(180deg,#fff,#f4f4f4);--input-border:rgba(201,20,43,.25);
+  --sub-card-bg:linear-gradient(180deg,rgba(201,20,43,.045),rgba(0,0,0,.01));--sub-card-border:rgba(201,20,43,.25);
+  --nav-bg:linear-gradient(180deg,rgba(255,255,255,.99),#f1f1f1);--nav-border:rgba(201,20,43,.22);--nav-inactive:#626262;
+  --modal-bg:linear-gradient(180deg,#fff,#f3f3f3);--web-color:rgba(30,30,30,.045);--web-fade:rgba(243,243,243,.95);
+  --body-gradient:radial-gradient(circle at 50% 0%,rgba(201,20,43,.055),transparent 45%),linear-gradient(180deg,#f5f5f5,#e9e9e9);
+  --body-before:radial-gradient(circle at 80% 20%,rgba(201,20,43,.05),transparent 40%);
+  --hero-bg:linear-gradient(180deg,rgba(201,20,43,.045),rgba(0,0,0,.01));--hero-border:rgba(201,20,43,.22);--hero-shadow:0 8px 28px -12px rgba(0,0,0,.17),inset 0 1px 0 #fff;
+  --toast-bg:linear-gradient(180deg,#242424,#111);--toast-text:#fff;--toast-shadow:0 10px 28px -8px rgba(0,0,0,.35);
+  --brand-grad:linear-gradient(100deg,#191919 0%,#b51227 35%,#e5233b 65%,#191919 100%);--brand-sub-color:#9d1023;
+  --wave-1:rgba(201,20,43,.13);--wave-2:rgba(30,30,30,.07);
+}
+/* Keep older light-theme contrast fixes on the same neutral red palette. */
+:root:not([data-theme=dark]) .sub-url,:root:not([data-theme=dark]) .config-item-name,:root:not([data-theme=dark]) .fluffy-stat-val,:root:not([data-theme=dark]) .social-name,:root:not([data-theme=dark]) .fluffy-status-title{color:#191919!important;-webkit-text-fill-color:#191919!important;background-image:none!important;text-shadow:none!important}
+:root:not([data-theme=dark]) .config-item-proto,:root:not([data-theme=dark]) .config-chip.active{color:#a30f22!important}
+:root:not([data-theme=dark]) .account-row .k,:root:not([data-theme=dark]) .expire-label,:root:not([data-theme=dark]) .expire-sub,:root:not([data-theme=dark]) .fluffy-stat-lbl,:root:not([data-theme=dark]) .modal-box .qr-hint,:root:not([data-theme=dark]) .config-chip,:root:not([data-theme=dark]) .fluffy-status-sub,:root:not([data-theme=dark]) .fluffy-days{color:#555!important}
+:root:not([data-theme=dark]) .fluffy-ring-bg{stroke:rgba(40,40,40,.2)!important}:root:not([data-theme=dark]) .fluffy-ring-fill,:root:not([data-theme=dark]) .orbit-arc-line{stroke:#c9142b!important}:root:not([data-theme=dark]) .fluffy-ring-pct{color:#a30f22!important;text-shadow:none!important}:root:not([data-theme=dark]) .fluffy-ring-lbl{color:#555!important}
+#fluffyGrad stop:nth-child(1){stop-color:#ef233c}#fluffyGrad stop:nth-child(2){stop-color:#ff6678}#clockGrad stop:nth-child(1){stop-color:#ff6678}#clockGrad stop:nth-child(2){stop-color:#ef233c}#clockGrad stop:nth-child(3){stop-color:#ff334f}
+:root:not([data-theme=dark]) .brand-pill{background:linear-gradient(180deg,rgba(201,20,43,.1),rgba(201,20,43,.03))!important}
+.fluffy-bar-pct{color:#191919!important}
+.low-power-btn[aria-pressed="true"]{background:linear-gradient(180deg,#ef233c,#b51227)!important;border-color:#ff8996!important;color:#fff!important;box-shadow:0 0 0 3px rgba(239,35,60,.25),0 4px 14px rgba(0,0,0,.25)!important}
+</style>
 </head>
 <body data-tab="tab-home">
+
+<style>
+/* User-controlled low-power mode. Keep this last so it overrides page effects. */
+html[data-low-power],html[data-low-power]::before,html[data-low-power]::after,
+html[data-low-power] *,html[data-low-power] *::before,html[data-low-power] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+  -webkit-filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  will-change: auto !important;
+}
+html[data-low-power] .web-overlay,
+html[data-low-power] .water-waves { display: none !important; }
+html[data-low-power] .ctrl-btn:hover,
+html[data-low-power] .ctrl-btn:active { transform: none !important; }
+html[data-low-power] button:focus-visible {
+  outline: 3px solid var(--bright3) !important;
+  outline-offset: 3px !important;
+}
+.low-power-btn[aria-pressed="true"] { color: var(--btn-icon-hover); }
+@media (max-width: 380px) {
+  .hero-top { gap: 8px; }
+  .low-power-btn { flex: 0 0 44px; }
+}
+</style>
 
 <div class="web-overlay"></div>
 
@@ -2246,8 +2344,12 @@ html.theme-transition *::after{
         <svg class="globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
         <span class="lang-text-wrap"><span id="langLabel">FA</span></span>
       </button>
+      <button class="ctrl-btn low-power-btn" id="lowPowerBtn" type="button" aria-pressed="false" aria-label="حالت کم‌مصرف" title="حالت کم‌مصرف" data-low-power-label-fa="حالت کم‌مصرف" data-low-power-title-fa="حالت کم‌مصرف" data-low-power-label-en="Low-power mode" data-low-power-title-en="Low-power mode">
+        <svg class="low-power-icon" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4c-8 0-14 4-14 11a5 5 0 0 0 5 5c7 0 9-8 9-16Z"/><path d="M4 21c2-5 6-8 11-11"/></svg>
+      </button>
     </div>
     <div class="brand-center">
+      <img class="brand-logo" src="/static/img/ezpacket-logo.jpg" alt="EzPacket logo">
       <div class="brand-title">EZPACKET</div>
       <div class="brand-panel-row">
         <span class="brand-line"></span>
@@ -2285,8 +2387,8 @@ html.theme-transition *::after{
         <svg width="0" height="0" style="position:absolute" aria-hidden="true">
           <defs>
             <linearGradient id="fluffyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#2b7fff"/>
-              <stop offset="50%" stop-color="#6db8ff"/>
+              <stop offset="0%" stop-color="#ef233c"/>
+              <stop offset="50%" stop-color="#ff8996"/>
               <stop offset="100%" stop-color="#ffffff"/>
             </linearGradient>
           </defs>
@@ -2394,7 +2496,7 @@ html.theme-transition *::after{
     <div class="card expire-card">
       <div class="expire-header">
         <span class="expire-label" data-i18n="expireLabel">⏱ انقضا</span>
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="clockGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6db8ff"/><stop offset="50%" stop-color="#2b7fff"/><stop offset="100%" stop-color="#4a9eff"/></linearGradient></defs><circle cx="12" cy="12" r="9" stroke="url(#clockGrad)" stroke-width="2"/><path d="M12 7v5l3 2" stroke="url(#clockGrad)" stroke-width="2" stroke-linecap="round"/></svg>
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="clockGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ff8996"/><stop offset="50%" stop-color="#ef233c"/><stop offset="100%" stop-color="#ff6678"/></linearGradient></defs><circle cx="12" cy="12" r="9" stroke="url(#clockGrad)" stroke-width="2"/><path d="M12 7v5l3 2" stroke="url(#clockGrad)" stroke-width="2" stroke-linecap="round"/></svg>
       </div>
       <div class="expire-main">
         <div class="expire-unlimited" id="expireMain" data-i18n="unlimited">∞ نامحدود</div>
@@ -2574,6 +2676,7 @@ html.theme-transition *::after{
   var SUB_URL = '', SUB_ID = '', IS_ACTIVE = false;
   var TOTAL_BYTES = 0, USED_BYTES = 0, CREATED_AT_TS = null;
   var EXPIRE_TS = null, EXPIRE_DAYS = null;
+  var CUSTOMER_DATA = null;
   var countdownInterval = null;
 
   var BYTES_IN_GB = 1024*1024*1024;
@@ -2617,6 +2720,26 @@ html.theme-transition *::after{
 
   var lang = localStorage.getItem("spider-lang") || "fa";
   var root = document.documentElement;
+  var lowPowerBtn = document.getElementById("lowPowerBtn");
+  var lowPowerEnabled = root.hasAttribute("data-low-power");
+  function syncLowPowerButton(){
+    if (!lowPowerBtn) return;
+    var suffix = lang === "fa" ? "fa" : "en";
+    var label = lowPowerBtn.getAttribute("data-low-power-label-" + suffix);
+    lowPowerBtn.setAttribute("aria-label", label);
+    lowPowerBtn.setAttribute("title", lowPowerBtn.getAttribute("data-low-power-title-" + suffix));
+    lowPowerBtn.setAttribute("aria-pressed", lowPowerEnabled ? "true" : "false");
+  }
+  syncLowPowerButton();
+  if (lowPowerBtn){
+    lowPowerBtn.addEventListener("click", function(){
+      lowPowerEnabled = !lowPowerEnabled;
+      if (lowPowerEnabled) root.setAttribute("data-low-power", "");
+      else root.removeAttribute("data-low-power");
+      try { localStorage.setItem("ezpacket-user-low-power", lowPowerEnabled ? "on" : "off"); } catch (e) {}
+      syncLowPowerButton();
+    });
+  }
 
   function tr(k){ return (i18n[lang] && i18n[lang][k]) || k; }
   function isFa(){ return lang === "fa"; }
@@ -2657,6 +2780,7 @@ html.theme-transition *::after{
 
   function applyLang(l){
     lang = l;
+    syncLowPowerButton();
     localStorage.setItem("spider-lang", l);
     var t = i18n[l] || i18n.fa;
     document.documentElement.lang = l;
@@ -2669,15 +2793,14 @@ html.theme-transition *::after{
       var k = el.getAttribute("data-i18n");
       if (t[k]) el.textContent = t[k];
     });
-    renderConfigs();
     if (typeof qcRefresh === "function") qcRefresh();
-    if (TOTAL_BYTES || USED_BYTES) applyTraffic();
-    if (EXPIRE_TS !== null) renderCountdown();
+    if (CUSTOMER_DATA) applyData(CUSTOMER_DATA);
+    else renderConfigs();
   }
 
   var savedTheme = localStorage.getItem("spider-theme-v2");
-  if (savedTheme === "dark"){ if (root.getAttribute("data-theme") !== "dark") root.setAttribute("data-theme","dark"); }
-  else if (root.hasAttribute("data-theme")){ root.removeAttribute("data-theme"); }
+  if (savedTheme === "light") root.removeAttribute("data-theme");
+  else if (root.getAttribute("data-theme") !== "dark") root.setAttribute("data-theme","dark");
 
   var themeSwitchTimer = null;
 
@@ -2686,18 +2809,18 @@ html.theme-transition *::after{
       root.removeAttribute("data-theme");
       localStorage.setItem("spider-theme-v2","light");
       var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.content = "#eef4fb";
+      if (meta) meta.content = "#f3f3f3";
     } else {
       root.setAttribute("data-theme","dark");
       localStorage.setItem("spider-theme-v2","dark");
       var meta2 = document.querySelector('meta[name="theme-color"]');
-      if (meta2) meta2.content = "#01091a";
+      if (meta2) meta2.content = "#090909";
     }
   }
 
   function toggleTheme(){
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced){
+    if (reduced || root.hasAttribute("data-low-power")){
       applyThemeChange();
       return;
     }
@@ -3022,13 +3145,13 @@ html.theme-transition *::after{
   /* i: آیکن، g: گرادیان رنگ، u: دیپ‌لینک، dl: لینک دانلود (در صورت نیاز لینک دقیق استور را جایگزین کنید) */
   var QC_APPS = {
     android: [
-      { n:"v2rayNG", i:"fa-shield-halved",        g:["#3b82f6","#1d4ed8"], u:uV2rayng, dl:"https://play.google.com/store/apps/details?id=com.v2ray.ang" },
+      { n:"v2rayNG", i:"fa-shield-halved",        g:["#ef233c","#b51227"], u:uV2rayng, dl:"https://play.google.com/store/apps/details?id=com.v2ray.ang" },
       { n:"Happ",    i:"fa-bolt",                 g:["#a855f7","#6d28d9"], u:uHapp,    dl:"https://play.google.com/store/apps/details?id=com.happproxy" },
       { n:"Hiddify", i:"fa-wand-magic-sparkles",  g:["#f59e0b","#d97706"], u:uHiddify, dl:"https://play.google.com/store/apps/details?id=app.hiddify.com" },
       { n:"V2Box",   i:"fa-cube",                 g:["#14b8a6","#0f766e"], u:uV2box,   dl:"https://play.google.com/store/apps/details?id=dev.hexasoftware.v2box" }
     ],
     ios: [
-      { n:"Streisand",    i:"fa-wind",   g:["#38bdf8","#0369a1"], u:uStreis, dl:"https://apps.apple.com/app/id6450534064" },
+      { n:"Streisand",    i:"fa-wind",   g:["#555555","#222222"], u:uStreis, dl:"https://apps.apple.com/app/id6450534064" },
       { n:"Happ",         i:"fa-bolt",   g:["#a855f7","#6d28d9"], u:uHapp,   dl:"https://apps.apple.com/app/id6504287215" },
       { n:"V2Box",        i:"fa-cube",   g:["#14b8a6","#0f766e"], u:uV2box,  dl:"https://apps.apple.com/app/id6446814690" },
       { n:"Shadowrocket", i:"fa-rocket", g:["#fb7185","#be123c"], u:uShadow, dl:"https://apps.apple.com/app/id932747118" }
@@ -3736,6 +3859,7 @@ html.theme-transition *::after{
       var r = await fetch(apiUrl, { cache: 'no-store' });
       if (!r.ok) throw new Error(r.status === 404 ? (isFa() ? 'کاربر پیدا نشد' : 'User not found') : (isFa() ? 'خطا در سرور' : 'Server error'));
       var d = await r.json();
+      CUSTOMER_DATA = d;
       applyData(d);
     } catch (e){
       var list = document.getElementById('configList');

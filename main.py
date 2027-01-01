@@ -5,6 +5,7 @@ import re
 import random
 import sys
 import hashlib
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import socket
 import signal
 import ipaddress
@@ -269,14 +270,37 @@ def _validate_listener_port(port: int, exclude_id: str | None = None) -> None:
         raise HTTPException(status_code=409, detail=f"Internal Port {port} is already used by inbound {owner}")
 
 
+# Storefront access is deliberately independent from the replication key and
+# browser sessions. Only a salted PBKDF2 digest and its bounded scopes persist.
+STORE_API_CREDENTIAL: dict = {}
+ULTRA_CONTROL: dict = {}
+ULTRA_TOKEN_SESSIONS: dict = {}
+ULTRA_TOKEN_ATTEMPTS: dict = {}
+
 async def load_state():
     global LINKS, AUTH, SUBS, USERS, SETTINGS, GROUPS, IP_POOL, IP_BLACKLIST, INBOUNDS, NODES, PENDING_NODE_DELETIONS, PROXIES
+    store_owner_migrated = False
     try:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         if DATA_FILE.exists():
             async with aiofiles.open(DATA_FILE, "r", encoding="utf-8") as f:
                 raw = await f.read()
             data = json.loads(raw)
+            STORE_API_CREDENTIAL.clear()
+            ULTRA_CONTROL.clear()
+            ULTRA_CONTROL.update(data.get("ultra_control") or {})
+            if isinstance(data.get("store_api_credential"), dict):
+                STORE_API_CREDENTIAL.update(data["store_api_credential"])
+                # Older Store credentials used a hash of the temporary browser
+                # session as owner. This single-admin panel has one durable
+                # principal, so migrate metadata to its stable opaque ID.
+                stable_store_owner = hashlib.sha256(b"ezpacket:store-owner:panel-admin:v1").hexdigest()
+                credential_rows = STORE_API_CREDENTIAL.get("credentials")
+                if isinstance(credential_rows, dict):
+                    for credential_record in credential_rows.values():
+                        if isinstance(credential_record, dict) and credential_record.get("owner_id") != stable_store_owner:
+                            credential_record["owner_id"] = stable_store_owner
+                            store_owner_migrated = True
             LINKS.update(data.get("links", {}))
             SUBS.update(data.get("subs", {}))
             USERS.update(data.get("users", {}))
@@ -380,6 +404,8 @@ async def load_state():
     _rebuild_path_index()
     if normalize_relay_links():
         asyncio.create_task(save_state())
+    elif store_owner_migrated:
+        await save_state()
 
 
 def _migrate_user_links():
@@ -495,6 +521,8 @@ async def save_state():
                 "users": dict(USERS),
                 "subs": dict(SUBS),
                 "settings": dict(SETTINGS),
+                "store_api_credential": dict(STORE_API_CREDENTIAL),
+                "ultra_control": dict(ULTRA_CONTROL),
                 "panel_api_key": _panel_key,
                 "server_info": _server_info,
                 "groups": dict(GROUPS),
@@ -3895,8 +3923,10 @@ async def deployment_ui_fixes(request: Request, call_next):
             bridge = None
         if bridge is not None:
             return bridge
-        return RedirectResponse("/spider", status_code=307)
+        return RedirectResponse("/adminezpacket", status_code=307)
     response = await call_next(request)
+    if request.url.path.startswith("/api/ultra/token/") or request.url.path == "/token":
+        response.headers["Cache-Control"] = "no-store"
     content_type = response.headers.get("content-type", "")
     if "text/html" not in content_type:
         return response
@@ -4685,7 +4715,7 @@ async def api_login(request: Request):
         raise HTTPException(status_code=401, detail="رمز عبور اشتباه است")
     token = await create_session()
     log_activity("auth", f"ورود موفق به پنل از {ip}", "ok")
-    resp = JSONResponse({"ok": True})
+    resp = JSONResponse({"ok": True, "redirect": "/token"})
     resp.set_cookie(SESSION_COOKIE, token, max_age=SESSION_TTL, httponly=True, samesite="lax", path="/")
     return resp
 
@@ -4854,8 +4884,8 @@ async def api_change_password(request: Request, token=Depends(require_auth)):
     if hash_password(str(body.get("current_password", ""))) != AUTH["password_hash"]:
         raise HTTPException(status_code=400, detail="رمز فعلی اشتباه است")
     new = str(body.get("new_password", ""))
-    if len(new) < 4:
-        raise HTTPException(status_code=400, detail="رمز جدید باید حداقل ۴ کاراکتر باشد")
+    if len(new) < 8:
+        raise HTTPException(status_code=400, detail="رمز جدید باید حداقل ۸ کاراکتر باشد")
     AUTH["password_hash"] = hash_password(new)
     async with SESSIONS_LOCK:
         SESSIONS.clear()
@@ -5602,7 +5632,7 @@ def _twp_bridge_response(request: Request) -> Response | None:
     """Serve the bridge page for ``GET /?bridge=<capability>``.
 
     Returns ``None`` for every other request so the panel's normal ``/`` →
-    ``/spider`` redirect is untouched. The response is produced here, ahead of
+    ``/adminezpacket`` redirect is untouched. The response is produced here, ahead of
     the HTML rewriting in this middleware, so the panel chrome is never
     injected into the bridge document.
     """
@@ -7544,23 +7574,385 @@ app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
     if await is_valid_session(request.cookies.get(SESSION_COOKIE)):
-        return RedirectResponse(url="/spider")
+        return RedirectResponse(url="/token")
     return FileResponse(_os.path.join(_STATIC_DIR, "login.html"))
 
 @app.get("/dashboard", response_class=HTMLResponse)
 async def dashboard_redirect(request: Request):
-    return RedirectResponse(url="/spider")
+    return RedirectResponse(url="/adminezpacket")
 
-@app.get("/spider", response_class=HTMLResponse)
-async def spider_panel(request: Request):
+@app.get("/adminezpacket", response_class=HTMLResponse)
+async def adminezpacket_panel(request: Request):
     if not await is_valid_session(request.cookies.get(SESSION_COOKIE)):
         return RedirectResponse(url="/login")
     await ensure_default_link()
     return FileResponse(_os.path.join(_STATIC_DIR, "index.html"))
 
+@app.get("/token", response_class=HTMLResponse)
+async def ultra_token_page(request: Request):
+    if not await is_valid_session(request.cookies.get(SESSION_COOKIE)):
+        return RedirectResponse("/login")
+    response = FileResponse(_os.path.join(_STATIC_DIR, "token.html"))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+ULTRA_TOKEN_SCOPES = ["inbounds:read", "users:read", "users:create", "users:edit", "settings:read", "settings:write"]
+ULTRA_TOKEN_LOCK = asyncio.Lock()
+
+def _ultra_token_hash(token: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", token.encode(), bytes.fromhex(salt), 240_000).hex()
+
+async def _ultra_token_guard(request: Request) -> None:
+    if not await is_valid_session(request.cookies.get(SESSION_COOKIE)):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    token = str(request.cookies.get("ezp_token_page") or "")
+    expiry = ULTRA_TOKEN_SESSIONS.get(token)
+    if not token or not expiry or expiry < time.time():
+        raise HTTPException(status_code=403, detail="token_page_locked")
+
+@app.get("/api/ultra/token/status")
+async def ultra_token_status(request: Request, _=Depends(require_auth)):
+    return {"configured": bool(ULTRA_CONTROL.get("password_hash")), "unlocked": bool(ULTRA_TOKEN_SESSIONS.get(str(request.cookies.get("ezp_token_page") or ""), 0) > time.time()),
+            "instance_id": ULTRA_CONTROL.get("instance_id"), "name": ULTRA_CONTROL.get("name", ""), "created_at": ULTRA_CONTROL.get("created_at"), "rotated_at": ULTRA_CONTROL.get("rotated_at"), "paired": bool(ULTRA_CONTROL.get("beta_instance_id"))}
+
+@app.post("/api/ultra/token/unlock")
+async def ultra_token_unlock(request: Request, _=Depends(require_auth)):
+    if str(request.headers.get("origin") or "") != str(request.base_url).rstrip("/"):
+        raise HTTPException(status_code=403, detail="invalid_origin")
+    attempt_key = client_ip(request)
+    now = time.monotonic()
+    recent = [stamp for stamp in ULTRA_TOKEN_ATTEMPTS.get(attempt_key, []) if now - stamp < 900]
+    if len(recent) >= 8: raise HTTPException(status_code=429, detail="rate_limited")
+    recent.append(now); ULTRA_TOKEN_ATTEMPTS[attempt_key] = recent
+    body = await request.json()
+    password = str(body.get("password") or "")
+    if not ULTRA_CONTROL.get("password_hash"):
+        if len(password) < 14 or len(password) > 256:
+            raise HTTPException(status_code=400, detail="password_must_be_14_chars")
+        salt = secrets.token_hex(16)
+        ULTRA_CONTROL["password_hash"] = "pbkdf2-sha256$" + salt + "$" + hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 600_000).hex()
+        ULTRA_CONTROL.setdefault("instance_id", "uzi_" + secrets.token_urlsafe(24))
+        await save_state()
+    else:
+        stored = str(ULTRA_CONTROL.get("password_hash") or "").split("$")
+        try:
+            valid_password = len(stored) == 3 and stored[0] == "pbkdf2-sha256" and re.fullmatch(r"[0-9a-f]{32}", stored[1]) and re.fullmatch(r"[0-9a-f]{64}", stored[2]) and secrets.compare_digest(hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(stored[1]), 600_000).hex(), stored[2])
+        except Exception: valid_password = False
+        if not valid_password:
+            raise HTTPException(status_code=401, detail="invalid_password")
+    key = secrets.token_urlsafe(32)
+    ULTRA_TOKEN_SESSIONS[key] = time.time() + 1800
+    response = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+    response.set_cookie("ezp_token_page", key, httponly=True, secure=request.url.scheme == "https", samesite="strict", max_age=1800)
+    return response
+
+@app.post("/api/ultra/token/generate")
+async def ultra_token_generate(request: Request, _=Depends(require_auth)):
+    await _ultra_token_guard(request)
+    body = await request.json()
+    name = str(body.get("name") or "").strip()
+    if not name or len(name) > 80: raise HTTPException(status_code=400, detail="invalid_name")
+    beta = str(os.environ.get("EZPACKET_BETA_BASE_URL") or "").rstrip("/")
+    try:
+        beta_url = httpx.URL(beta)
+        if beta_url.scheme != "https" or not beta_url.host or beta_url.port or beta_url.path not in ("", "/") or beta_url.query or beta_url.fragment or beta_url.username or beta_url.password: raise ValueError
+    except Exception: raise HTTPException(status_code=503, detail="beta_https_origin_not_configured")
+    if str(request.headers.get("origin") or "") != str(request.base_url).rstrip("/"): raise HTTPException(status_code=403,detail="invalid_origin")
+    pairing = str(body.get("pairing_code") or "").strip()
+    secret = str(os.environ.get("ULTRA_PENDING_TOKEN_ENCRYPTION_KEY") or "")
+    try:
+        key = base64.b64decode(secret, validate=True)
+        if len(key) != 32: raise ValueError
+    except Exception:
+        raise HTTPException(status_code=503, detail="pending_token_encryption_key_unavailable")
+    async with ULTRA_TOKEN_LOCK:
+        if ULTRA_CONTROL.get("pending"):
+            pending = ULTRA_CONTROL["pending"]
+            if not isinstance(pending, dict):
+                raise HTTPException(status_code=503, detail="pending_token_state_invalid_recover_by_operator")
+            request_id = pending.get("request_id")
+            if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{24,100}", request_id):
+                raise HTTPException(status_code=503, detail="pending_token_state_invalid_recover_by_operator")
+            if isinstance(pending.get("token"), str):
+                # Upgrade the earlier local state shape before any outbound retry.
+                raw_token = pending["token"]
+                if not re.fullmatch(r"ezpck_[A-Za-z0-9_-]{40,100}", raw_token) or not isinstance(request_id, str):
+                    raise HTTPException(status_code=503, detail="legacy_pending_token_state_invalid_recover_by_operator")
+                aad = f"ezpacket:ultra-pending:v1:{ULTRA_CONTROL['instance_id']}:{request_id}".encode()
+                iv = secrets.token_bytes(12)
+                encrypted = AESGCM(key).encrypt(iv, raw_token.encode(), aad)
+                pending = {"ciphertext": base64.b64encode(encrypted).decode(), "iv": base64.b64encode(iv).decode(), "request_id": request_id, "name": str(pending.get("name") or name), "created_at": str(pending.get("created_at") or datetime.now().isoformat(timespec="seconds"))}
+                ULTRA_CONTROL["pending"] = pending
+                await save_state()
+            else:
+                try:
+                    aad = f"ezpacket:ultra-pending:v1:{ULTRA_CONTROL['instance_id']}:{request_id}".encode()
+                    raw_token = AESGCM(key).decrypt(base64.b64decode(pending["iv"]), base64.b64decode(pending["ciphertext"]), aad).decode()
+                except Exception:
+                    raise HTTPException(status_code=503, detail="pending_token_decryption_failed_recover_by_operator")
+        else:
+            raw_token = "ezpck_" + secrets.token_urlsafe(40)
+            request_id = secrets.token_urlsafe(24)
+            created_at = datetime.now().isoformat(timespec="seconds")
+            aad = f"ezpacket:ultra-pending:v1:{ULTRA_CONTROL['instance_id']}:{request_id}".encode()
+            iv = secrets.token_bytes(12)
+            encrypted = AESGCM(key).encrypt(iv, raw_token.encode(), aad)
+            ULTRA_CONTROL["pending"] = {"ciphertext": base64.b64encode(encrypted).decode(), "iv": base64.b64encode(iv).decode(), "request_id": request_id, "name": name, "created_at": created_at}
+            pending = ULTRA_CONTROL["pending"]
+            await save_state()
+        pending_name = str(pending.get("name") or name)
+        try:
+            async with httpx.AsyncClient(timeout=12, follow_redirects=False, trust_env=False) as client:
+                response = await client.post(beta + "/api/ultra/enroll", json={"token": raw_token, "request_id": request_id, "instance_id": ULTRA_CONTROL["instance_id"], "name": pending_name, "origin": str(os.environ.get("PUBLIC_BASE_URL") or "").rstrip("/"), "created_at": ULTRA_CONTROL["pending"]["created_at"], "pairing_code": pairing}, headers={"content-type":"application/json"})
+            if response.status_code >= 400: raise HTTPException(status_code=502, detail="beta_enrollment_failed_pending_preserved")
+            confirmation = response.json()
+            if not isinstance(confirmation, dict) or confirmation.get("ok") is not True or confirmation.get("instance_id") != ULTRA_CONTROL.get("instance_id"):
+                raise HTTPException(status_code=502, detail="beta_enrollment_confirmation_invalid_pending_preserved")
+        except HTTPException: raise
+        except Exception: raise HTTPException(status_code=502, detail="beta_enrollment_uncertain_pending_preserved")
+        salt = secrets.token_hex(16); ULTRA_CONTROL["active"] = {"salt": salt, "digest": _ultra_token_hash(raw_token, salt)}
+        ULTRA_CONTROL["name"] = pending_name; ULTRA_CONTROL.setdefault("created_at", ULTRA_CONTROL["pending"]["created_at"])
+        ULTRA_CONTROL["rotated_at"] = datetime.now().isoformat(timespec="seconds"); ULTRA_CONTROL["beta_instance_id"] = ULTRA_CONTROL.get("instance_id")
+        ULTRA_CONTROL.pop("pending", None); await save_state()
+    return JSONResponse({"token": raw_token, "scopes": ULTRA_TOKEN_SCOPES, "instance_id": ULTRA_CONTROL["instance_id"], "shown_once": True}, headers={"Cache-Control":"no-store"})
+
+async def require_ultra_scope(request: Request, scope: str, *, allow_revoked_revoke: bool = False):
+    value=str(request.headers.get("Authorization") or "")
+    token=value[7:] if value.startswith("Bearer ") else ""
+    active=ULTRA_CONTROL.get("active") or {}
+    valid_active=bool(re.fullmatch(r"ezpck_[A-Za-z0-9_-]{40,100}",token) and active.get("salt") and secrets.compare_digest(_ultra_token_hash(token,active["salt"]),str(active.get("digest") or "")))
+    revoked=ULTRA_CONTROL.get("revoked_token") or {}
+    valid_revoked=bool(allow_revoked_revoke and scope=="settings:write" and request.url.path=="/api/ultra/v1/revoke" and re.fullmatch(r"ezpck_[A-Za-z0-9_-]{40,100}",token) and revoked.get("salt") and secrets.compare_digest(_ultra_token_hash(token,revoked["salt"]),str(revoked.get("digest") or "")))
+    if not valid_active and not valid_revoked:
+        raise HTTPException(status_code=401,detail="unauthorized")
+    if scope not in ULTRA_TOKEN_SCOPES: raise HTTPException(status_code=403,detail="insufficient_scope")
+    return {"credential_id":ULTRA_CONTROL.get("instance_id"),"manager_ref":"ultra-control","token_state":"active" if valid_active else "revoked"}
+
+@app.get("/api/ultra/v1/inbounds")
+async def ultra_api_inbounds(request: Request):
+    await require_ultra_scope(request,"inbounds:read")
+    rows=[{"id":str(i),"name":str(x.get("name") or i)[:80],"protocol":str(x.get("protocol") or "unknown"),"enabled":bool(x.get("enabled",True))} for i,x in INBOUNDS.items() if isinstance(x,dict) and not x.get("system") and str(x.get("protocol") or "").lower()!="node"]
+    return {"inbounds":rows}
+
+@app.get("/api/ultra/v1/settings")
+async def ultra_api_settings_get(request: Request):
+    await require_ultra_scope(request,"settings:read")
+    return {"version":int(ULTRA_CONTROL.get("settings_version") or 0),"settings":ULTRA_CONTROL.get("settings") or {}}
+
+@app.put("/api/ultra/v1/settings")
+async def ultra_api_settings_put(request: Request):
+    await require_ultra_scope(request,"settings:write")
+    body=await request.json(); settings=body.get("settings") if isinstance(body,dict) else None
+    if not isinstance(settings,dict): raise HTTPException(status_code=400,detail="invalid_settings")
+    if "username" in settings: raise HTTPException(status_code=400,detail="username_is_per_user")
+    if "protocol" in settings and (not isinstance(settings["protocol"],str) or settings["protocol"] not in USER_PROTOCOLS): raise HTTPException(status_code=400,detail="invalid_protocol")
+    if "server" in settings and (not isinstance(settings["server"],str) or not settings["server"].strip() or len(settings["server"])>80): raise HTTPException(status_code=400,detail="invalid_server")
+    for field in ("traffic_limit_gb","expire_days","concurrent_connections","speed_limit_mbps"):
+        if field in settings:
+            value=settings[field]
+            if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value): raise HTTPException(status_code=400,detail="invalid_numeric_setting")
+            if field!="traffic_limit_gb" and not isinstance(value,int): raise HTTPException(status_code=400,detail="invalid_numeric_setting")
+    _store_validate_payload({"username":"validation-user",**settings}, editing=True)
+    normalized=_store_validate_payload({"username":"validation-user",**settings},editing=True)
+    payload=dict(settings)
+    if "inbound_ids" in payload or "inbound_id" in payload:
+        payload.pop("inbound_id",None)
+        payload["inbound_ids"]=normalized["inbound_ids"]
+    raw_version=body.get("version")
+    if isinstance(raw_version,bool) or not isinstance(raw_version,int) or raw_version < 1: raise HTTPException(status_code=400,detail="invalid_version")
+    version=raw_version
+    if version <= int(ULTRA_CONTROL.get("settings_version") or 0): return {"ok":True,"version":int(ULTRA_CONTROL.get("settings_version") or 0),"duplicate":True}
+    ULTRA_CONTROL["settings"]={**(ULTRA_CONTROL.get("settings") or {}),**payload}; ULTRA_CONTROL["settings_version"]=version
+    await save_state(); return {"ok":True,"version":version}
+
+@app.post("/api/ultra/v1/revoke")
+async def ultra_api_revoke(request: Request):
+    credential=await require_ultra_scope(request,"settings:write",allow_revoked_revoke=True)
+    if credential["token_state"] == "revoked":
+        return {"ok":True,"revoked":True}
+    if ULTRA_CONTROL.get("active"):
+        ULTRA_CONTROL["revoked_token"]=dict(ULTRA_CONTROL["active"])
+    ULTRA_CONTROL.pop("active",None); ULTRA_CONTROL.pop("pending",None); await save_state(); return {"ok":True,"revoked":True}
+
+@app.post("/api/ultra/v1/users")
+async def ultra_api_user_create(request: Request):
+    credential=await require_ultra_scope(request,"users:create"); incoming=await request.json()
+    if not isinstance(incoming,dict): raise HTTPException(status_code=400,detail="invalid_body")
+    idempotency_key=incoming.pop("idempotency_key",None)
+    if idempotency_key is not None and (not isinstance(idempotency_key,str) or not re.fullmatch(r"[A-Za-z0-9._:-]{16,160}",idempotency_key)):
+        raise HTTPException(status_code=400,detail="invalid_idempotency_key")
+    defaults=ULTRA_CONTROL.get("settings") or {}
+    incoming={**defaults,**incoming}
+    data=_store_validate_payload(incoming)
+    key_hash=None; request_hash=None
+    if idempotency_key is not None:
+        key_hash=hashlib.sha256(f"ezpacket:ultra-user-idempotency:v1:{credential.get('credential_id')}:{idempotency_key}".encode()).hexdigest()
+        request_hash=hashlib.sha256(json.dumps(incoming,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()).hexdigest()
+    created=await _store_user_service(data,credential,idempotency_key_hash=key_hash,idempotency_request_hash=request_hash)
+    return {"user_id":created["user_id"],"username":created["username"],"subscription_id":created["subscription_uuid"],"subscription_url":f"/link/{created['config_uuid']}"}
+
+@app.get("/api/ultra/v1/users/{user_id}")
+async def ultra_api_user_read(user_id: str,request: Request):
+    await require_ultra_scope(request,"users:read")
+    async with USERS_LOCK:
+        user=USERS.get(user_id)
+        if not user or user.get("store_credential_id")!=ULTRA_CONTROL.get("instance_id") or user.get("store_manager_ref")!="ultra-control": raise HTTPException(status_code=404,detail="user_not_found")
+        return {k:user.get(k) for k in ("user_id","username","protocol","status","inbound_ids","traffic_limit_bytes","traffic_used_bytes","expire_at")}
+
+@app.patch("/api/ultra/v1/users/{user_id}")
+async def ultra_api_user_edit(user_id: str,request: Request):
+    credential=await require_ultra_scope(request,"users:edit"); data=_store_validate_payload(await request.json(),editing=True)
+    updated=await _store_user_service(data,credential,user_id=user_id)
+    return {"user_id":user_id,"username":updated["username"],"status":updated.get("status","active")}
+
+
+# ── Panel ↔ Beta API tokens (Ultra page → Beta) ───────────────────────────────
+
+def _panel_key_encryption_key() -> bytes:
+    secret = str(os.environ.get("ULTRA_PENDING_TOKEN_ENCRYPTION_KEY") or "")
+    try:
+        key = base64.b64decode(secret, validate=True)
+        if len(key) != 32: raise ValueError
+        return key
+    except Exception:
+        raise HTTPException(status_code=503, detail="panel_key_encryption_key_unavailable")
+
+
+def _panel_set_key(raw: str) -> None:
+    iv = secrets.token_bytes(12)
+    aad = f"ezpacket:ultra-panel-key:v1:{ULTRA_CONTROL.get('instance_id')}".encode()
+    ciphertext = AESGCM(_panel_key_encryption_key()).encrypt(iv, raw.encode(), aad)
+    ULTRA_CONTROL["panel_key"] = {"ciphertext": base64.b64encode(ciphertext).decode(), "iv": base64.b64encode(iv).decode()}
+
+
+def _panel_key_value() -> str:
+    stored = ULTRA_CONTROL.get("panel_key")
+    if not isinstance(stored, dict) or not stored.get("ciphertext") or not stored.get("iv"):
+        raise HTTPException(status_code=409, detail="panel_not_paired")
+    try:
+        aad = f"ezpacket:ultra-panel-key:v1:{ULTRA_CONTROL.get('instance_id')}".encode()
+        return AESGCM(_panel_key_encryption_key()).decrypt(base64.b64decode(stored["iv"]), base64.b64decode(stored["ciphertext"]), aad).decode()
+    except HTTPException: raise
+    except Exception: raise HTTPException(status_code=503, detail="panel_key_decryption_failed")
+
+
+def _panel_beta_base() -> str:
+    beta = str(os.environ.get("EZPACKET_BETA_BASE_URL") or "").rstrip("/")
+    try:
+        u = httpx.URL(beta)
+        if u.scheme != "https" or not u.host or u.port or u.path not in ("", "/") or u.query or u.fragment or u.username or u.password: raise ValueError
+    except Exception: raise HTTPException(status_code=503, detail="beta_https_origin_not_configured")
+    return beta
+
+
+async def _panel_beta_request(method: str, path: str, payload: dict | None = None) -> dict:
+    beta = _panel_beta_base(); key = _panel_key_value()
+    headers = {"authorization": f"Bearer {key}", "accept": "application/json"}
+    if payload is not None: headers["content-type"] = "application/json"
+    try:
+        async with httpx.AsyncClient(timeout=12, follow_redirects=False, trust_env=False) as client:
+            response = await client.request(method, beta + path, json=payload, headers=headers)
+    except Exception: raise HTTPException(status_code=502, detail="beta_request_failed")
+    if response.status_code == 401: raise HTTPException(status_code=409, detail="panel_key_rejected")
+    if response.status_code >= 400:
+        try: detail = str((response.json().get("error") or {}).get("code") or "beta_request_failed")
+        except Exception: detail = "beta_request_failed"
+        raise HTTPException(status_code=502, detail=detail)
+    try: data = response.json()
+    except Exception: raise HTTPException(status_code=502, detail="beta_response_invalid")
+    if not isinstance(data, dict): raise HTTPException(status_code=502, detail="beta_response_invalid")
+    return data
+
+
+def _panel_origin_ok(request: Request) -> None:
+    if str(request.headers.get("origin") or "") != str(request.base_url).rstrip("/"):
+        raise HTTPException(status_code=403, detail="invalid_origin")
+
+
+@app.get("/api/panel/status")
+async def panel_status(_=Depends(require_auth)):
+    return {"paired": bool(ULTRA_CONTROL.get("panel_key")), "instance_id": ULTRA_CONTROL.get("instance_id") or None,
+            "name": ULTRA_CONTROL.get("name") or "", "paired_at": ULTRA_CONTROL.get("paired_at"),
+            "beta_configured": bool(str(os.environ.get("EZPACKET_BETA_BASE_URL") or "").strip())}
+
+
+@app.post("/api/panel/pair")
+async def panel_pair(request: Request, _=Depends(require_auth)):
+    _panel_origin_ok(request)
+    body = await request.json()
+    pairing = str(body.get("pairing_code") or "").strip()
+    name = str(body.get("name") or "").strip()
+    if len(pairing) < 20 or not name or len(name) > 80: raise HTTPException(status_code=400, detail="invalid_pairing_request")
+    beta = _panel_beta_base(); origin = str(os.environ.get("PUBLIC_BASE_URL") or "").rstrip("/")
+    if not origin: raise HTTPException(status_code=503, detail="public_base_url_not_configured")
+    _panel_key_encryption_key()
+    async with ULTRA_TOKEN_LOCK:
+        ULTRA_CONTROL.setdefault("instance_id", "uzi_" + secrets.token_urlsafe(24))
+        raw_token = "ezpck_" + secrets.token_urlsafe(40); request_id = secrets.token_urlsafe(24)
+        created_at = datetime.now().isoformat(timespec="seconds")
+        payload = {"token": raw_token, "request_id": request_id, "instance_id": ULTRA_CONTROL["instance_id"], "name": name,
+                   "origin": origin, "created_at": created_at, "pairing_code": pairing}
+        try:
+            async with httpx.AsyncClient(timeout=12, follow_redirects=False, trust_env=False) as client:
+                response = await client.post(beta + "/api/ultra/enroll", json=payload, headers={"content-type": "application/json"})
+        except Exception: raise HTTPException(status_code=502, detail="beta_enrollment_uncertain")
+        if response.status_code >= 400: raise HTTPException(status_code=502, detail="beta_enrollment_failed")
+        try: confirmation = response.json()
+        except Exception: raise HTTPException(status_code=502, detail="beta_enrollment_confirmation_invalid")
+        panel_key = confirmation.get("panel_key") if isinstance(confirmation, dict) else None
+        if (not isinstance(confirmation, dict) or confirmation.get("ok") is not True
+                or confirmation.get("instance_id") != ULTRA_CONTROL.get("instance_id")
+                or not isinstance(panel_key, str) or not re.fullmatch(r"ezpb_[A-Za-z0-9_-]{32,100}", panel_key)):
+            raise HTTPException(status_code=502, detail="beta_enrollment_confirmation_invalid")
+        salt = secrets.token_hex(16); ULTRA_CONTROL["active"] = {"salt": salt, "digest": _ultra_token_hash(raw_token, salt)}
+        ULTRA_CONTROL["name"] = name; ULTRA_CONTROL.setdefault("created_at", created_at)
+        ULTRA_CONTROL["rotated_at"] = datetime.now().isoformat(timespec="seconds"); ULTRA_CONTROL["beta_instance_id"] = ULTRA_CONTROL["instance_id"]
+        _panel_set_key(panel_key); ULTRA_CONTROL["paired_at"] = created_at; ULTRA_CONTROL.pop("pending", None)
+        await save_state()
+    return JSONResponse({"ok": True, "instance_id": ULTRA_CONTROL["instance_id"], "name": name}, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/panel/labels")
+async def panel_labels(_=Depends(require_auth)):
+    return await _panel_beta_request("GET", "/api/panel/v1/labels")
+
+
+@app.get("/api/panel/profile")
+async def panel_profile(_=Depends(require_auth)):
+    return await _panel_beta_request("GET", "/api/panel/v1/profile")
+
+
+@app.get("/api/panel/tokens")
+async def panel_tokens(_=Depends(require_auth)):
+    return await _panel_beta_request("GET", "/api/panel/v1/tokens")
+
+
+@app.post("/api/panel/tokens")
+async def panel_token_create(request: Request, _=Depends(require_auth)):
+    _panel_origin_ok(request)
+    body = await request.json()
+    name = str(body.get("name") or "").strip(); label_id = str(body.get("label_id") or "").strip()
+    if not name or len(name) > 80 or not re.fullmatch(r"plab_[A-Za-z0-9-]{8,80}", label_id):
+        raise HTTPException(status_code=400, detail="invalid_token_request")
+    data = await _panel_beta_request("POST", "/api/panel/v1/tokens", {"name": name, "label_id": label_id})
+    return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/panel/tokens/{token_id}/configure")
+async def panel_token_configure(token_id: str, request: Request, _=Depends(require_auth)):
+    _panel_origin_ok(request)
+    if not re.fullmatch(r"papi_[A-Za-z0-9-]{8,80}", token_id): raise HTTPException(status_code=400, detail="invalid_token_id")
+    data = await _panel_beta_request("POST", f"/api/panel/v1/tokens/{token_id}/configure", {})
+    return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/spider", include_in_schema=False)
+async def legacy_spider_redirect():
+    return RedirectResponse(url="/adminezpacket", status_code=308)
+
 @app.get("/test-ws", response_class=HTMLResponse)
 async def test_ws_redirect():
-    return HTMLResponse(content="<script>location.href='/spider'</script>")
+    return HTMLResponse(content="<script>location.href='/adminezpacket'</script>")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -8123,6 +8515,10 @@ UPDATE_SKIP_DIRS = {"data", ".git", "__pycache__", ".venv", "venv", "node_module
                     ".pytest_cache", ".mypy_cache", ".claude"}
 UPDATE_SKIP_PREFIXES = ("static/img/", "static/musix/", "data/backups/")
 UPDATE_LOG_MAX = 500
+UPDATE_CHECK_TTL = 15 * 60
+UPDATE_CHECK_CACHE: dict = {"checked_mono": 0.0, "result": None}
+UPDATE_CHECK_LOCK = asyncio.Lock()
+UPDATE_VERSION_MARKER = "data/update-version.json"
 
 PANEL_UPDATE: dict = {
     "running": False, "done": False, "success": False,
@@ -8150,18 +8546,78 @@ def _git(*args: str) -> str | None:
     return p.stdout.decode(errors="ignore").strip()
 
 def _current_version() -> str:
-    """Short identity of what is running right now (git sha or file fingerprint)."""
-    head = _git("rev-parse", "--short", "HEAD")
-    if head:
+    """Return the deployed commit identity when it can be established safely."""
+    marker_sha = marker_base = ""
+    try:
+        marker_data = json.loads((_panel_dir() / UPDATE_VERSION_MARKER).read_text(encoding="utf-8"))
+        marker_sha = str(marker_data.get("sha") or "").strip()
+        marker_base = str(marker_data.get("base_sha") or "").strip()
+        if not re.fullmatch(r"[0-9a-fA-F]{7,64}", marker_sha):
+            marker_sha = ""
+    except Exception:
+        pass
+    for key in ("RAILWAY_GIT_COMMIT_SHA", "GITHUB_SHA", "VERCEL_GIT_COMMIT_SHA",
+                "COMMIT_SHA", "SOURCE_VERSION", "HEROKU_SLUG_COMMIT"):
+        value = str(os.environ.get(key) or "").strip()
+        if re.fullmatch(r"[0-9a-fA-F]{7,64}", value):
+            if marker_sha and marker_base and value.lower().startswith(marker_base.lower()):
+                return marker_sha[:10].lower()
+            return value[:10].lower()
+    head = _git("rev-parse", "HEAD")
+    if head and re.fullmatch(r"[0-9a-fA-F]{40,64}", head):
         dirty = _git("status", "--porcelain")
-        return head + ("-local" if dirty else "")
-    h = hashlib.sha256()
-    for rel in ("main.py", "static/index.html", "worker/worker.js"):
+        if dirty == "":
+            return head[:10].lower()
+    if marker_sha:
+        return marker_sha[:10].lower()
+    return ""
+
+async def _check_update_version(force: bool = False) -> dict:
+    now_mono = time.monotonic()
+    async with UPDATE_CHECK_LOCK:
+        cached = UPDATE_CHECK_CACHE.get("result")
+        if not force and cached and now_mono - UPDATE_CHECK_CACHE.get("checked_mono", 0) < UPDATE_CHECK_TTL:
+            return dict(cached)
+        checked_at = datetime.now().isoformat(timespec="seconds")
+        remote = {}
         try:
-            h.update((_panel_dir() / rel).read_bytes())
-        except Exception:
-            h.update(b"?")
-    return "local-" + h.hexdigest()[:10]
+            remote = await _remote_version()
+            latest = str(remote.get("sha") or "").strip().lower()
+            error = str(remote.get("error") or "")
+        except Exception as exc:
+            latest, error = "", str(exc)
+        current = _current_version()
+        available = (latest != current) if latest and current else None
+        result = {"ok": not bool(error), "current": current, "latest": latest,
+                  "update_available": available, "repo": UPDATE_REPO,
+                  "branch": str(remote.get("branch") or UPDATE_BRANCH),
+                  "checked_at": checked_at, "error": error}
+        UPDATE_CHECK_CACHE.update({"checked_mono": time.monotonic(), "result": result})
+        return dict(result)
+
+@app.get("/api/settings/update/check")
+async def check_panel_update(force: bool = False, _=Depends(require_auth)):
+    return await _check_update_version(force=force)
+
+def _save_update_version(sha: str, base_sha: str = "") -> None:
+    if not re.fullmatch(r"[0-9a-fA-F]{7,64}", str(sha or "")):
+        return
+    marker = _panel_dir() / UPDATE_VERSION_MARKER
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=".update-version-", dir=str(marker.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"sha": sha.lower(), "base_sha": str(base_sha or "").lower(),
+                       "repo": UPDATE_REPO, "branch": UPDATE_BRANCH,
+                       "updated_at": datetime.now().isoformat(timespec="seconds")}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp_name, marker)
+    finally:
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
 
 async def _remote_version() -> dict:
     """Latest commit of UPDATE_BRANCH. Never raises.
@@ -8359,6 +8815,7 @@ async def _panel_update_worker() -> None:
         "started_at": datetime.now().isoformat(timespec="seconds"),
         "finished_at": "",
     })
+    checked_remote_sha = ""
     try:
         await _update_log(f"بروزرسانی پنل {UPDATE_REPO}@{UPDATE_BRANCH}")
         PANEL_UPDATE["current"] = _current_version()
@@ -8366,6 +8823,7 @@ async def _panel_update_worker() -> None:
         try:
             remote = await _remote_version()
             PANEL_UPDATE["latest"] = remote.get("sha") or ""
+            checked_remote_sha = str(remote.get("sha") or "") if not remote.get("error") else ""
             if remote.get("error"):
                 # Not fatal: _download_and_overlay falls back to other sources.
                 await _update_log(f"اطلاعات نسخه گیت‌هاب در دسترس نیست ({remote['error']}) — دانلود مستقیم")
@@ -8381,6 +8839,13 @@ async def _panel_update_worker() -> None:
             await _install_requirements(_panel_dir() / "requirements.txt")
 
         PANEL_UPDATE["current"] = _current_version()
+        if checked_remote_sha:
+            try:
+                _save_update_version(checked_remote_sha, PANEL_UPDATE.get("current") or "")
+                PANEL_UPDATE["current"] = _current_version()
+            except Exception as marker_error:
+                await _update_log(f"هشدار: ثبت شناسه نسخه نصب‌شده ناموفق بود ({marker_error})")
+        UPDATE_CHECK_CACHE.update({"checked_mono": 0.0, "result": None})
         PANEL_UPDATE["success"] = True
         await _update_log("بروزرسانی کامل شد — پنل را ری‌استارت/ری‌دپلوی کنید تا نسخه جدید اعمال شود")
         log_activity("settings", f"بروزرسانی پنل انجام شد ({len(changed)} فایل)", "ok")
@@ -17642,6 +18107,402 @@ async def bot_channel_run(_=Depends(require_auth)):
 # ══════════════════════════════════════════════════════════════════════════════
 
 # (removed dead proxy-ips endpoints — proxy source is now the daily GitHub list)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Store Management API v1 — isolated credential boundary
+# ══════════════════════════════════════════════════════════════════════════════
+
+STORE_API_SCOPES = frozenset({"inbounds:read", "users:read", "users:probe", "users:create", "users:edit"})
+STORE_API_LOCK = asyncio.Lock()
+STORE_API_RATE: dict = {}
+STORE_API_RATE_LIMIT = 120
+STORE_API_RATE_WINDOW = 60.0
+
+def _store_credential_digest(token: str, salt_hex: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", token.encode("utf-8"), bytes.fromhex(salt_hex), 240_000).hex()
+
+def _store_token_matches(token: str, record: dict) -> bool:
+    try:
+        salt = str(record.get("salt") or "")
+        expected = str(record.get("digest") or "")
+        if not re.fullmatch(r"[0-9a-f]{32}", salt) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+            return False
+        return secrets.compare_digest(_store_credential_digest(token, salt), expected)
+    except (ValueError, TypeError):
+        return False
+
+async def require_store_scope(request: Request, scope: str) -> dict:
+    authz = str(request.headers.get("Authorization") or "")
+    if not authz.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    token = authz[7:]
+    # Shape-check before the intentionally expensive digest operation.
+    if not re.fullmatch(r"st_[A-Za-z0-9_-]{32,96}", token):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    async with STORE_API_LOCK:
+        record = dict((STORE_API_CREDENTIAL.get("credentials") or {}).get(token_hash) or {})
+    if not _store_token_matches(token, record):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    if scope not in (record.get("scopes") or []):
+        raise HTTPException(status_code=403, detail="insufficient_scope")
+    rate_key = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    now = time.monotonic()
+    async with STORE_API_LOCK:
+        recent = [stamp for stamp in STORE_API_RATE.get(rate_key, []) if now - stamp < STORE_API_RATE_WINDOW]
+        if len(recent) >= STORE_API_RATE_LIMIT:
+            STORE_API_RATE[rate_key] = recent
+            raise HTTPException(status_code=429, detail="rate_limited")
+        recent.append(now)
+        STORE_API_RATE[rate_key] = recent
+    return {"credential_id": record.get("credential_id"), "manager_ref": record.get("manager_ref"),
+            "owner_id": record.get("owner_id"), "scopes": list(record.get("scopes") or [])}
+
+def _store_owner_id(_admin_session: str = "") -> str:
+    """Stable ID for this panel's sole durable principal: its administrator.
+
+    The panel has one admin role and no separate owner or multi-admin identity
+    model. Do not derive persistence ownership from a rotating session token.
+    """
+    return hashlib.sha256(b"ezpacket:store-owner:panel-admin:v1").hexdigest()
+
+def _store_new_credential(owner_id: str, scopes: list[str]) -> tuple[str, dict]:
+    token = "st_" + secrets.token_urlsafe(32)
+    salt = secrets.token_hex(16)
+    record = {"credential_id": "stc_" + secrets.token_urlsafe(12),
+              "manager_ref": "mgr_" + secrets.token_urlsafe(24), "owner_id": owner_id,
+              "salt": salt, "digest": _store_credential_digest(token, salt), "scopes": scopes,
+              "created_at": datetime.now().isoformat(timespec="seconds"), "revoked": False}
+    return token, record
+
+def _store_credential_metadata(record: dict) -> dict:
+    return {k: record.get(k) for k in ("credential_id", "manager_ref", "scopes", "created_at", "rotated_at", "revoked")}
+
+@app.post("/api/store/v1/credentials")
+async def store_credential_issue(request: Request, _=Depends(require_auth)):
+    """Issue an independently revocable Store credential to the panel admin."""
+    try:
+        body = await request.json()
+        requested = body.get("scopes") if isinstance(body, dict) else None
+    except Exception:
+        requested = None
+    if not isinstance(requested, list) or not requested or any(not isinstance(s, str) for s in requested):
+        raise HTTPException(status_code=400, detail="invalid_scopes")
+    scopes = sorted(set(requested))
+    if any(s not in STORE_API_SCOPES for s in scopes):
+        raise HTTPException(status_code=400, detail="invalid_scopes")
+    owner_id = _store_owner_id(_)
+    token, record = _store_new_credential(owner_id, scopes)
+    async with STORE_API_LOCK:
+        for legacy_key in ("salt", "digest", "scopes", "created_at"):
+            STORE_API_CREDENTIAL.pop(legacy_key, None)
+        STORE_API_CREDENTIAL.setdefault("credentials", {})[hashlib.sha256(token.encode()).hexdigest()] = record
+        await save_state()
+    log_activity("security", "Store API credential issued", "info")
+    return {"credential": token, **_store_credential_metadata(record), "shown_once": True}
+
+@app.get("/api/store/v1/credentials")
+async def store_credential_list(_=Depends(require_auth)):
+    owner_id = _store_owner_id(_)
+    async with STORE_API_LOCK:
+        rows = [_store_credential_metadata(r) for r in (STORE_API_CREDENTIAL.get("credentials") or {}).values()
+                if r.get("owner_id") == owner_id]
+    return {"credentials": rows}
+
+@app.post("/api/store/v1/credentials/rotate")
+async def store_credential_rotate(request: Request, _=Depends(require_auth)):
+    try:
+        body = await request.json()
+        requested = body.get("scopes") if isinstance(body, dict) else None
+    except Exception:
+        requested = None
+    if not isinstance(requested, list) or not requested or any(not isinstance(s, str) for s in requested):
+        raise HTTPException(status_code=400, detail="invalid_scopes")
+    scopes = sorted(set(requested))
+    if any(s not in STORE_API_SCOPES for s in scopes):
+        raise HTTPException(status_code=400, detail="invalid_scopes")
+    owner_id = _store_owner_id(_)
+    cid = str(body.get("credential_id") or "")
+    async with STORE_API_LOCK:
+        creds = STORE_API_CREDENTIAL.setdefault("credentials", {})
+        old_key = next((k for k, v in creds.items() if v.get("credential_id") == cid and v.get("owner_id") == owner_id), None)
+        if not old_key:
+            raise HTTPException(status_code=404, detail="credential_not_found")
+        previous = dict(creds[old_key])
+        creds.pop(old_key)
+        token, record = _store_new_credential(owner_id, scopes)
+        record["credential_id"] = cid
+        record["manager_ref"] = previous.get("manager_ref") or record["manager_ref"]
+        record["rotated_at"] = datetime.now().isoformat(timespec="seconds")
+        creds[hashlib.sha256(token.encode()).hexdigest()] = record
+        await save_state()
+    log_activity("security", "Store API credential rotated", "info")
+    return {"credential": token, **_store_credential_metadata(record), "shown_once": True}
+
+@app.delete("/api/store/v1/credentials")
+async def store_credential_revoke(request: Request, _=Depends(require_auth)):
+    try: cid = str((await request.json()).get("credential_id") or "")
+    except Exception: cid = ""
+    owner_id = _store_owner_id(_)
+    async with STORE_API_LOCK:
+        creds = STORE_API_CREDENTIAL.setdefault("credentials", {})
+        key = next((k for k, v in creds.items() if v.get("credential_id") == cid and v.get("owner_id") == owner_id), None)
+        existed = key is not None
+        if key: creds.pop(key)
+        await save_state()
+    log_activity("security", "Store API credential revoked", "info")
+    return {"ok": True, "revoked": existed}
+
+@app.get("/api/store/v1/inbounds")
+async def store_list_inbounds(request: Request):
+    await require_store_scope(request, "inbounds:read")
+    # Do not include ports, domains, raw settings, generated keys or secrets.
+    async with INBOUNDS_LOCK:
+        rows = [{"id": str(iid), "name": str(ib.get("name") or iid)[:80],
+                 "protocol": str(ib.get("protocol") or "unknown")[:32],
+                 "enabled": bool(ib.get("enabled", True))}
+                for iid, ib in INBOUNDS.items()
+                if isinstance(ib, dict) and not ib.get("system") and str(ib.get("protocol") or "").lower() != "node"]
+    rows.sort(key=lambda row: (row["name"].casefold(), row["id"]))
+    return {"inbounds": rows}
+
+STORE_USER_FIELDS = frozenset({"username", "protocol", "inbound_id", "inbound_ids", "traffic_limit_gb",
+                               "expire_days", "concurrent_connections", "speed_limit_mbps", "server"})
+
+def _store_validate_payload(body: dict, *, editing: bool = False) -> dict:
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="invalid_body")
+    forbidden = set(body) - STORE_USER_FIELDS
+    if forbidden:
+        raise HTTPException(status_code=400, detail="unsupported_fields")
+    if editing:
+        if not body:
+            raise HTTPException(status_code=400, detail="empty_patch")
+        if "inbound_id" in body and "inbound_ids" in body:
+            raise HTTPException(status_code=400, detail="ambiguous_inbounds")
+        data = {}
+        if "username" in body:
+            username = str(body.get("username") or "").strip()[:40]
+            if not username:
+                raise HTTPException(status_code=400, detail="invalid_username")
+            data["username"] = username
+        if "protocol" in body:
+            protocol = str(body.get("protocol") or "").lower()
+            if protocol not in USER_PROTOCOLS:
+                raise HTTPException(status_code=400, detail="invalid_protocol")
+            data["protocol"] = protocol
+        if "inbound_ids" in body or "inbound_id" in body:
+            raw = body.get("inbound_ids") if "inbound_ids" in body else body.get("inbound_id")
+            if isinstance(raw, str):
+                raw = [x.strip() for x in raw.split(",") if x.strip()]
+            if raw is None:
+                raw = []
+            if not isinstance(raw, list):
+                raise HTTPException(status_code=400, detail="inbound_required")
+            inbound_ids = list(dict.fromkeys(str(x).strip() for x in raw if str(x).strip()))
+            if not inbound_ids:
+                raise HTTPException(status_code=400, detail="inbound_required")
+            for iid in inbound_ids:
+                inbound = INBOUNDS.get(iid)
+                if not isinstance(inbound, dict) or inbound.get("system") or not inbound.get("enabled", True):
+                    raise HTTPException(status_code=400, detail="invalid_inbound")
+            data["inbound_ids"] = inbound_ids
+            data["inbound_id"] = inbound_ids[0]
+        try:
+            if "traffic_limit_gb" in body:
+                traffic = float(body["traffic_limit_gb"])
+                if not math.isfinite(traffic) or traffic < 0 or traffic > 1_000_000_000:
+                    raise ValueError
+                data["traffic_limit_bytes"] = int(traffic * 1024 ** 3)
+            if "expire_days" in body:
+                days = int(body["expire_days"])
+                if days < 0 or days > 365_000:
+                    raise ValueError
+                data["expire_at"] = (datetime.now() + timedelta(days=days)).isoformat() if days else None
+            for key, upper in (("concurrent_connections", 1_000_000), ("speed_limit_mbps", 1_000_000)):
+                if key in body:
+                    value = int(body[key])
+                    if value < 0 or value > upper:
+                        raise ValueError
+                    data[key] = value
+        except (TypeError, ValueError, OverflowError):
+            raise HTTPException(status_code=400, detail="invalid_limits")
+        if "server" in body:
+            data["server"] = str(body.get("server") or "").strip()[:40]
+        return data
+    username = str(body.get("username") or "").strip()[:40]
+    if not username:
+        raise HTTPException(status_code=400, detail="invalid_username")
+    protocol = str(body.get("protocol") or "vless").lower()
+    if protocol not in USER_PROTOCOLS:
+        raise HTTPException(status_code=400, detail="invalid_protocol")
+    raw = body.get("inbound_ids") if "inbound_ids" in body else body.get("inbound_id")
+    if isinstance(raw, str): raw = [x.strip() for x in raw.split(",") if x.strip()]
+    if raw is None: raw = []
+    if not isinstance(raw, list) or not raw:
+        raise HTTPException(status_code=400, detail="inbound_required")
+    inbound_ids = list(dict.fromkeys(str(x).strip() for x in raw if str(x).strip()))
+    if not inbound_ids:
+        raise HTTPException(status_code=400, detail="inbound_required")
+    for iid in inbound_ids:
+        inbound = INBOUNDS.get(iid)
+        if not isinstance(inbound, dict) or inbound.get("system") or not inbound.get("enabled", True):
+            raise HTTPException(status_code=400, detail="invalid_inbound")
+    try:
+        traffic = float(body.get("traffic_limit_gb") or 0)
+        days = int(body.get("expire_days") or 0)
+        concurrent = int(body.get("concurrent_connections") or 0)
+        speed = int(body.get("speed_limit_mbps") or 0)
+    except (TypeError, ValueError, OverflowError):
+        raise HTTPException(status_code=400, detail="invalid_limits")
+    if (not math.isfinite(traffic) or traffic < 0 or traffic > 1_000_000_000
+            or days < 0 or days > 365_000 or concurrent < 0 or concurrent > 1_000_000
+            or speed < 0 or speed > 1_000_000):
+        raise HTTPException(status_code=400, detail="invalid_limits")
+    try:
+        traffic_bytes = int(traffic * 1024 ** 3)
+    except (ValueError, OverflowError):
+        raise HTTPException(status_code=400, detail="invalid_limits")
+    return {"username": username, "protocol": protocol, "inbound_ids": inbound_ids,
+            "inbound_id": inbound_ids[0], "traffic_limit_bytes": traffic_bytes,
+            "expire_at": (datetime.now() + timedelta(days=days)).isoformat() if days else None,
+            "concurrent_connections": concurrent, "speed_limit_mbps": speed,
+            "server": str(body.get("server") or "Store").strip()[:40]}
+
+async def _store_user_service(data: dict, credential: dict, *, user_id: str | None = None,
+                              probe_id: str | None = None, idempotency_key_hash: str | None = None,
+                              idempotency_request_hash: str | None = None) -> dict:
+    """Store-local business operation. No network adapters or background tasks are invoked."""
+    async with USERS_LOCK:
+        if not user_id and idempotency_key_hash:
+            for existing_id, existing in USERS.items():
+                if (existing.get("store_idempotency_key_hash") == idempotency_key_hash
+                        and existing.get("store_credential_id") == credential.get("credential_id")
+                        and existing.get("store_manager_ref") == credential.get("manager_ref")):
+                    if existing.get("store_idempotency_request_hash") != idempotency_request_hash:
+                        raise HTTPException(status_code=409, detail="idempotency_key_reused")
+                    return {"user_id": existing_id, **dict(existing)}
+        if user_id:
+            current = USERS.get(user_id)
+            if not current or current.get("store_credential_id") != credential.get("credential_id") or current.get("store_manager_ref") != credential.get("manager_ref"):
+                raise HTTPException(status_code=404, detail="user_not_found")
+            if any(uid != user_id and u.get("username") == data.get("username", current.get("username")) for uid, u in USERS.items()):
+                raise HTTPException(status_code=409, detail="username_exists")
+            if all(current.get(key) == value for key, value in data.items()):
+                raise HTTPException(status_code=400, detail="no_op_patch")
+            current.update(data)
+            result = dict(current)
+            cfg_uuid = str(current.get("config_uuid") or "")
+            async with LINKS_LOCK:
+                link = LINKS.get(cfg_uuid)
+                if link is not None:
+                    if "username" in data: link["label"] = current.get("username")
+                    if "traffic_limit_bytes" in data: link["limit_bytes"] = current.get("traffic_limit_bytes")
+                    if "expire_at" in data: link["expires_at"] = current.get("expire_at")
+                    if "protocol" in data: link["protocol"] = current.get("protocol")
+                    if "inbound_id" in data: link["inbound_id"] = current.get("inbound_id")
+            action = "edited"
+        else:
+            if any(u.get("username") == data["username"] for u in USERS.values()):
+                raise HTTPException(status_code=409, detail="username_exists")
+            user_id = generate_short_id()
+            cfg_uuid = generate_uuid()
+            subscription_uuid = secrets.token_urlsafe(18)
+            result = {**data, "config_uuid": cfg_uuid, "subscription_uuid": subscription_uuid,
+                      "password_hash": hash_password(secrets.token_urlsafe(24)), "traffic_used_bytes": 0,
+                      "created_at": datetime.now().isoformat(), "status": "active", "path": f"/ws/{cfg_uuid}",
+                      "transport_type": str((INBOUNDS.get(data["inbound_id"]) or {}).get("network") or "ws"),
+                      "store_credential_id": credential.get("credential_id"),
+                      "store_manager_ref": credential.get("manager_ref")}
+            if idempotency_key_hash:
+                result["store_idempotency_key_hash"] = idempotency_key_hash
+                result["store_idempotency_request_hash"] = idempotency_request_hash
+            if probe_id:
+                result["store_probe_id"] = probe_id
+            USERS[user_id] = result
+            async with LINKS_LOCK:
+                LINKS[cfg_uuid] = {"label": data["username"], "limit_bytes": data["traffic_limit_bytes"],
+                                   "used_bytes": 0, "created_at": result["created_at"], "active": True,
+                                   "expires_at": data["expire_at"], "protocol": data["protocol"],
+                                   "transport_type": result["transport_type"], "path": cfg_uuid.lstrip("/"),
+                                   "user_id": user_id, "inbound_id": data["inbound_id"]}
+                PATH_INDEX[cfg_uuid] = cfg_uuid
+            action = "created"
+    await save_state()
+    log_activity("store-user", f"Store user {action}: {user_id}", "info")
+    return {"user_id": user_id, **result}
+
+@app.post("/api/store/v1/users/probe")
+async def store_user_probe(request: Request):
+    credential = await require_store_scope(request, "users:probe")
+    probe_id = "probe_" + secrets.token_urlsafe(18)
+    operation_error = None
+    try:
+        body = await request.json()
+        data = _store_validate_payload(body)
+        await _store_user_service(data, credential, probe_id=probe_id)
+    except HTTPException as exc:
+        operation_error = exc
+    except Exception:
+        operation_error = HTTPException(status_code=500, detail="probe_failed")
+    cleanup_ok = False
+    try:
+        async with USERS_LOCK:
+            new_users = {uid: user for uid, user in USERS.items() if user.get("store_probe_id") == probe_id and
+                         user.get("store_credential_id") == credential.get("credential_id") and
+                         user.get("store_manager_ref") == credential.get("manager_ref")}
+            for uid in new_users:
+                USERS.pop(uid, None)
+        cfgs = [str(user.get("config_uuid") or "") for user in new_users.values()]
+        if cfgs:
+            async with LINKS_LOCK:
+                for cfg in cfgs:
+                    LINKS.pop(cfg, None)
+                    PATH_INDEX.pop(cfg, None)
+                    PATH_INDEX.pop(f"/ws/{cfg}".lstrip("/"), None)
+        await save_state()
+        cleanup_ok = bool(new_users) or operation_error is not None
+    except Exception:
+        cleanup_ok = False
+    finally:
+        if not cleanup_ok:
+            raise HTTPException(status_code=500, detail="probe_cleanup_failed")
+    if operation_error:
+        raise operation_error
+    return {"ok": True, "probe": "create_and_cleanup_succeeded"}
+
+@app.post("/api/store/v1/users")
+async def store_user_create(request: Request):
+    credential = await require_store_scope(request, "users:create")
+    data = _store_validate_payload(await request.json())
+    created = await _store_user_service(data, credential)
+    return {"user_id": created["user_id"], "username": created["username"],
+            "subscription_id": created["subscription_uuid"], "subscription_url": f"/link/{created['config_uuid']}"}
+
+@app.get("/api/store/v1/users/{user_id}")
+async def store_user_read(user_id: str, request: Request):
+    credential = await require_store_scope(request, "users:read")
+    async with USERS_LOCK:
+        user = USERS.get(user_id)
+        if not user or user.get("store_credential_id") != credential.get("credential_id") or user.get("store_manager_ref") != credential.get("manager_ref"):
+            raise HTTPException(status_code=404, detail="user_not_found")
+        return {"user_id": user_id, "username": user.get("username"), "protocol": user.get("protocol"),
+                "status": user.get("status", "active"), "inbound_ids": list(user.get("inbound_ids") or []),
+                "traffic_limit_bytes": int(user.get("traffic_limit_bytes") or 0),
+                "traffic_used_bytes": int(user.get("traffic_used_bytes") or 0),
+                "expire_at": user.get("expire_at"), "subscription_id": user.get("subscription_uuid")}
+
+@app.patch("/api/store/v1/users/{user_id}")
+async def store_user_edit(user_id: str, request: Request):
+    credential = await require_store_scope(request, "users:edit")
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="invalid_body")
+    data = _store_validate_payload(body, editing=True)
+    updated = await _store_user_service(data, credential, user_id=user_id)
+    return {"user_id": user_id, "username": updated["username"], "status": updated.get("status", "active")}
 
 
 if __name__ == "__main__":

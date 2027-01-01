@@ -966,7 +966,7 @@ EzPacket
 -------
 
 Local URL:
-http://127.0.0.1:8080/spider
+http://127.0.0.1:8080/adminezpacket
 
 Listen Port:
 8080
@@ -1553,19 +1553,19 @@ info_panel() {
     # EzPacket always listens on 8080.
     local listen_port="8080"
 
-    echo "Local URL: http://127.0.0.1:${listen_port}/spider"
+    echo "Local URL: http://127.0.0.1:${listen_port}/adminezpacket"
 
 
     if [[ -n "$local_ip" ]]; then
 
-        echo "LAN URL: http://${local_ip}:${listen_port}/spider"
+        echo "LAN URL: http://${local_ip}:${listen_port}/adminezpacket"
 
     fi
 
 
     if [[ -n "$ip" ]]; then
 
-        echo "Public IP URL: http://${ip}:${listen_port}/spider"
+        echo "Public IP URL: http://${ip}:${listen_port}/adminezpacket"
 
     fi
 
@@ -1576,7 +1576,7 @@ info_panel() {
 
         local domain="${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"
 
-        echo "Codespace URL: https://${CODESPACE_NAME}-8080.${domain}/spider"
+        echo "Codespace URL: https://${CODESPACE_NAME}-8080.${domain}/adminezpacket"
 
         echo "Forward port 8080 in Codespaces."
 

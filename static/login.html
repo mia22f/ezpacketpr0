@@ -405,7 +405,7 @@ document.getElementById('login-form').addEventListener('submit', async function(
         // never turn a successful authentication response into a login error.
         var loginCard = document.querySelector('.glass-card');
         if (loginCard) loginCard.classList.add('login-success-out');
-        setTimeout(function() { location.href = '/spider'; }, 240);
+        setTimeout(function() { location.href = '/token'; }, 240);
     } catch(ex) {
         loginTone('error');
         errText.textContent = ex.message;

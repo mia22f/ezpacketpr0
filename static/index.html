@@ -1578,6 +1578,20 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @keyframes userQrImageIn{from{opacity:0;transform:scale(.86) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}
 @keyframes userQrPulse{0%,100%{transform:scale(.98);opacity:.35}50%{transform:scale(1.035);opacity:.8}}
 @media(prefers-reduced-motion:reduce){.user-qr-ring,.user-qr-ring:before,.user-qr-ring:after,.user-qr-image{animation:none!important}}
+/* User-controlled low-power mode keeps all controls and live work active. */
+#low-power-btn:focus-visible{outline:2px solid #ed263d;outline-offset:3px}
+#low-power-btn[aria-pressed="true"]{color:#ed263d!important}
+.sb-brand img{border:1px solid rgba(237,38,61,.72)}
+.update-nav-badge{margin-inline-start:auto;padding:3px 8px;border-radius:999px;background:rgba(237,38,61,.14);color:#ed263d;font-size:10px;font-weight:800;line-height:1;white-space:nowrap}
+html[data-low-power] *,html[data-low-power] *::before,html[data-low-power] *::after{
+  animation:none!important;transition:none!important;scroll-behavior:auto!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  filter:none!important;box-shadow:none!important;text-shadow:none!important;
+}
+html[data-low-power] :focus-visible{outline:2px solid #ed263d!important;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){
+  html *,html *::before,html *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
 </style>
 </head>
 <body>
@@ -1721,6 +1735,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
       <div class="nav-item" onclick="switchTab('settings',this)">
         <span class="nav-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></span>
         <span data-i18n="settings">تنظیمات</span>
+        <span id="update-nav-badge" class="update-nav-badge" hidden data-i18n="updateAvailable" aria-label="نسخه جدید موجود است">نسخه جدید</span>
       </div>
       <div class="nav-item" onclick="doLogout()" style="color:var(--red)!important">
         <span class="nav-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4m7 14l5-5-5-5m5 5H9"/></svg></span>
@@ -1737,10 +1752,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
       <div class="topbar-r">
         <button class="lang-btn icon-toggle" id="theme-btn" type="button" onclick="toggleThemeMode()" title="حالت روشن/تاریک / Theme" aria-label="حالت روشن/تاریک / Theme"><span id="theme-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></span></button>
         <button class="lang-btn icon-toggle" id="lang-btn" type="button" onclick="toggleLang()" title="تغییر زبان / Change language" aria-label="تغییر زبان / Change language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 0 20M12 2a15.3 15.3 0 0 0 0 20"/></svg></button>
+        <button class="lang-btn icon-toggle" id="low-power-btn" type="button" onclick="toggleLowPower()" data-i18n-title="lowPowerTip" aria-label="حالت کم‌مصرف" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M13 2 4.5 13h6l-.5 9L19.5 11h-6z"/><path d="M20 4v4m-2-2h4" opacity=".65"/></svg></button>
         <button class="sidebar-tog" type="button" onclick="toggleSidebar()" title="نمایش/مخفی‌کردن منو" aria-label="نمایش/مخفی‌کردن منو"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="5" width="16" height="14" rx="2.2"/><path d="M9.3 5v14"/></svg></button>
       </div>
     </div>
     <div class="content">
+      <div id="update-notice" role="status" aria-live="polite" hidden style="margin:0 0 12px;padding:12px 14px;border:1px solid var(--gold,#d9a441);border-radius:10px;background:var(--panel);color:var(--txt);">
+        <span id="update-notice-text"></span>
+        <button type="button" class="btn btn-g" style="margin-inline-start:10px" onclick="openUpdateSettings()" data-i18n="openUpdateSettings">رفتن به بروزرسانی پنل</button>
+      </div>
 
       <!-- DASHBOARD TAB -->
       <div class="tab-content" id="tab-dashboard">
@@ -1752,7 +1772,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
         <div class="panel">
           <div class="panel-h" style="justify-content:space-between">
             <span class="glow" data-i18n="tab.users">مدیریت کاربران</span>
-            <button class="add-icon-btn" id="new-user-btn" type="button" onclick="openCreateUser()" data-i18n-title="newUser" title="کاربر جدید" aria-label="کاربر جدید">
+            <button class="add-icon-btn" id="new-user-btn" type="button" onclick="openCreateUser()" data-i18n-title="newToken" title="توکن جدید" aria-label="توکن جدید">
               <span aria-hidden="true">+</span>
             </button>
           </div>
@@ -1937,15 +1957,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
             <div class="panel-h"><span class="glow" data-i18n="changePassword">Change Password</span></div>
             <form onsubmit="changePassword(event)">
               <div class="f-g"><label data-i18n="curPass">رمز فعلی</label><input type="password" id="cp-old" required></div>
-              <div class="f-g"><label data-i18n="newPass">رمز جدید</label><input type="password" id="cp-new" required minlength="4"></div>
+              <div class="f-g"><label data-i18n="newPass">رمز جدید</label><input type="password" id="cp-new" required minlength="8"></div>
               <button class="btn btn-p" style="width:100%"><span data-i18n="changePassBtn">تغییر رمز</span></button>
             </form>
           </div>
           <div class="settings-inner-block">
             <div class="panel-h"><span class="glow" data-i18n="panelUpdate">بروزرسانی پنل</span></div>
             <div class="px-hint" data-i18n="panelUpdateHint">با زدن این دکمه، نسخه جدید از منبع سازگار تنظیم‌شده دریافت و روی سرور نصب می‌شود. بعد از اتمام، پنل را در Railway ری‌استارت/ری‌دپلوی کنید تا نسخه جدید اعمال شود.</div>
-            <div id="upd-ver" style="font-size:11px;color:var(--txt2);margin-top:8px;line-height:1.8"></div>
+            <div id="upd-ver" role="status" aria-live="polite" aria-atomic="true" style="font-size:11px;color:var(--txt2);margin-top:8px;line-height:1.8"></div>
             <div style="display:flex;gap:8px;margin-top:10px">
+              <button class="btn btn-g" style="flex:1" type="button" id="upd-check-btn" onclick="checkPanelVersion(true)" data-i18n="checkVersion">بررسی نسخه</button>
               <button class="btn btn-p" style="flex:1" type="button" id="upd-btn" onclick="runPanelUpdate()"><span data-i18n="updatePanel">بروزرسانی</span></button>
             </div>
             <pre id="upd-log" dir="ltr" style="display:none;margin-top:10px;padding:10px;border-radius:8px;background:var(--bg2,#111);color:var(--green);font-size:11px;max-height:220px;overflow-y:auto;white-space:pre-wrap;font-family:monospace"></pre>
@@ -2659,8 +2680,8 @@ IMPLEMENTATION RULES
 
 <!-- CREATE USER -->
 <div class="modal" id="mod-user"><div class="modal-c" style="max-width:680px">
-  <div class="modal-t"><span class="glow" data-i18n="createUser">ایجاد کاربر جدید</span></div>
-  <form onsubmit="submitCreateUser(event)">
+  <div class="modal-t"><span class="glow" data-i18n="createToken">ایجاد توکن</span></div>
+  <form id="cu-form" onsubmit="submitCreateUser(event)">
       <div class="f-r">
         <div class="f-g"><label data-i18n="username">نام کاربری</label><input type="text" id="cu-name" placeholder="خالی = تصادفی"></div>
         <div class="f-g"><label data-i18n="conn">اتصال همزمان</label><input type="number" id="cu-conn" placeholder="∞ نامحدود"></div>
@@ -2676,11 +2697,17 @@ IMPLEMENTATION RULES
       <label data-i18n="inboundsMulti">اینباندها (چندتایی)</label>
       <div id="cu-inbound" class="f-r" style="gap:8px;margin-top:6px"></div>
     </div>
+    <div id="cu-missing-token-warning" class="f-g" role="alert" hidden style="color:var(--danger,#f66);font-weight:600"></div>
     <div class="modal-btns">
       <button type="button" class="btn btn-g" onclick="closeModal('mod-user')"><span data-i18n="cancel">انصراف</span></button>
-      <button type="submit" class="btn btn-p" id="cu-submit"><span data-i18n="submitUser">ایجاد کاربر</span></button>
+      <button type="submit" class="btn btn-p" id="cu-submit"><span data-i18n="createToken">ایجاد توکن</span></button>
     </div>
   </form>
+  <div id="cu-token-result" hidden>
+    <div class="modal-t"><span class="glow" data-i18n="tokenResult">توکن ایجادشده</span></div>
+    <div class="f-g"><label for="cu-token" data-i18n="tokenValue">توکن</label><input id="cu-token" type="text" readonly aria-readonly="true" autocomplete="off"></div>
+    <div class="modal-btns"><button type="button" class="btn btn-p" id="cu-copy" onclick="copyCreatedToken()" data-i18n="copy">کپی</button></div>
+  </div>
 </div></div>
 
 <!-- EDIT USER -->
@@ -2907,11 +2934,13 @@ var ALL_USERS = [];
 
 var selectedAccent = localStorage.getItem('spider-accent') || 'red';
 var selectedTheme = localStorage.getItem('spider-theme') || 'dark';
+var lowPowerEnabled = localStorage.getItem('ezpacket-low-power') === 'true';
 
 // ─── I18N (FA / EN) ───
 var LANG = localStorage.getItem('spider-lang') || 'fa';
 var I18N = {
   fa: {
+    'lowPower': 'حالت کم‌مصرف', 'lowPowerTip': 'حالت کم‌مصرف: کاهش جلوه‌های بصری و قطع صداهای رابط',
     'dash': 'داشبورد', 'navGroup': 'مدیریت', 'systemGroup': 'سیستم', 'advanced': 'پیشرفته', 'networkTotal': 'مجموع ارسال + دریافت', 'users': 'کاربران', 'inbounds': 'اینباندها', 'scanner': 'اسکنر IP', 'worker': 'ورکر', 'settings': 'تنظیمات', 'contact': 'تماس', 'logout': 'خروج', 'speedtest.nav': 'تست سرعت',
     'workerSetupTip': 'پنل را به Cloudflare متصل کنید تا یک پروژه Pages اختصاصی ساخته شود، worker.js داخل آن Deploy شود و یک KV اختصاصی به آن متصل شود.', 'cfToken': 'توکن API کلادفلر', 'getToken': 'گرفتن توکن', 'cfAccountId': 'شناسه حساب', 'cfWorkerName': 'نام Worker', 'cfWorkerDomain': 'دامنه Worker', 'createNewWorker': 'ساخت Worker جدید', 'cfConnect': 'اتصال و Deploy', 'connected': 'متصل', 'disconnected': 'قطع', 'workerStatus': 'وضعیت', 'remoteStatus': 'وضعیت ریموت', 'lastHeartbeat': 'آخرین Heartbeat', 'workerId': 'پروژه Pages', 'kvId': 'KV ID', 'onlineUsers': 'کاربران آنلاین', 'workerTraffic': 'مصرف Worker', 'workerUrl': 'نشانی ورکر', 'lastSync': 'آخرین Sync', 'lastError': 'آخرین خطا', 'proxyPool': 'مخزن IP پروکسی', 'addProxy': 'افزودن کشور', 'workerSettings': 'تنظیمات Worker', 'removeConn': 'حذف اتصال Worker', 'noProxyYet': 'هنوز کشوری اضافه نکرده‌اید', 'connecting': 'در حال ساخت...', 'workerConnected': 'Worker جدید ساخته و Deploy شد', 'syncing': 'در حال Sync...', 'synced': 'Sync شد', 'confirmRemoveWorker': 'اتصال Worker حذف شود؟', 'workerRemoved': 'اتصال Worker حذف شد', 'proxyCodePrompt': 'کد کشور (مثلا de):', 'proxyCountryPrompt': 'نام کشور:', 'proxyHostPrompt': 'آدرس Proxy IP (مثلا de.example.com):', 'proxyPortPrompt': 'پورت Proxy IP:', 'proxySaved': 'کشور ذخیره و Worker بروزرسانی شد', 'confirmDelProxy': 'این کشور حذف شود؟', 'proxyDeleted': 'کشور حذف شد', 'workerFillAll': 'همه فیلدها را پر کنید', 'workerProxyEnabled': 'IP پروکسی Worker', 'workerProxyNone': 'بدون Proxy', 'workerRouteTip': 'کانفیگ کاربر روی دامنه Pages با مسیر /ws/{uuid} ساخته می‌شود و از Railway عبور نمی‌کند.', 'workerAutoName': 'پروژه Pages با نام ezpacketpanelultra و KV اختصاصی ساخته می‌شود — نیازی به ورود نام نیست.', 'proxySource': 'منبع پروکسی روزانه', 'autoSyncHourly': 'بروزرسانی خودکار (ساعتی)', 'updateNow': 'بروزرسانی از منبع', 'updatingFromSource': 'در حال بروزرسانی از منبع', 'sourceUpdated': 'بروزرسانی شد', 'sourceError': 'خطا در بروزرسانی منبع', 'countries': 'کشور', 'syncsDone': 'تعداد بروزرسانی‌ها', 'pickCountry': 'یک کشور انتخاب کنید',
     'tab.dash': 'داشبورد', 'tab.users': 'مدیریت کاربران', 'tab.inbounds': 'مدیریت اینباندها', 'tab.scanner': 'اسکنر آی‌پی', 'tab.settings': 'تنظیمات', 'tab.advanced': 'پیشرفته', 'tab.help': 'راهنما',
@@ -2924,7 +2953,7 @@ var I18N = {
     'helpSpoof': 'Spoof', 'helpSpoofHint': 'پارامتر snispoofing را به کانفیگ‌های TLS + WS پیش‌فرض اضافه می‌کند.', 'helpSpoofSni': 'SNI جعلی', 'helpSpoofIp': 'IP مقصد', 'helpSpoofMissing': 'برای فعال کردن Spoof، SNI و IP را وارد کنید', 'helpSpoofSaved': 'تنظیمات Spoof ذخیره شد',
     'advancedInboundHint': 'یک اینباند را انتخاب کنید و JSON کامل آن را ویرایش کنید. تغییرات ذخیره و برای سرویس اعمال می‌شوند.', 'advancedSelectInbound': 'انتخاب اینباند', 'advancedChooseInbound': 'انتخاب کنید', 'advancedJson': 'JSON اینباند', 'advancedSave': 'ذخیره JSON', 'advancedSaved': 'JSON اینباند ذخیره شد', 'advancedInvalidJson': 'JSON معتبر نیست', 'advancedNoInbounds': 'اینباند قابل ویرایشی وجود ندارد', 'defaultTlsWsInbound': 'پیش‌فرض TLS + WS', 'relayLockedHint': 'اینباند سیستمی — مسیر و پورت ثابت است و قابل ویرایش/حذف نیست',
     'inboundFixedHint': 'فقط اینباندهای پیش‌فرض پنل استفاده می‌شوند. WS/TLS به‌صورت خودکار با دامنه اصلی پنل آماده است؛ Reality را با دامنه و پورت خودتان تکمیل کنید (کلید pbk به‌صورت خودکار ساخته می‌شود).', 'inboundFixed': 'افزودن اینباند غیرفعال است — فقط اینباندهای پیش‌فرض.', 'inboundAuto': 'این اینباند خودکار است و نیازی به تنظیم ندارد.',
-    'newUser': 'کاربر جدید', 'newInbound': 'اینباند جدید', 'domain': 'دامنه',
+    'newUser': 'کاربر جدید', 'newToken': 'توکن جدید', 'createToken': 'ایجاد توکن', 'tokenResult': 'توکن ایجادشده', 'tokenValue': 'توکن', 'creatingToken': 'در حال ایجاد...', 'tokenCopied': 'توکن کپی شد', 'missingToken': 'توکن در پاسخ سرور موجود نیست', 'createUserMissingTokenWarning': 'ممکن است کاربر با موفقیت ایجاد شده باشد، اما توکنی برنگشته است. این پنجره را ببندید و فهرست کاربران را بررسی کنید؛ دوباره ارسال نکنید.', 'newInbound': 'اینباند جدید', 'domain': 'دامنه',
     'loading': 'در حال بارگذاری...', 'noUsers': 'هیچ کاربری وجود ندارد', 'noInbounds': 'هیچ اینباندی وجود ندارد', 'errLoadUsers': 'خطا در بارگذاری کاربران', 'errLoadInbounds': 'خطا در بارگذاری اینباندها', 'errLoadStats': 'خطا در بارگذاری آمار',
     'live': '● زنده', 'liveBadge': 'زنده', 'cloudflareTitle': 'Cloudflare', 'railwayTitle': 'Railway', 'tcpTitle': 'TCP', 'advancedTitle': 'پیشرفته', 'sniTitle': 'SNI', 'workerMainTitle': 'ورکر',
     'scnTip': 'اسکن زنده از رنج‌های Cloudflare. IPهای پاسخ‌دهنده مرتب و ۱۰ تای اول به صورت خودکار ذخیره می‌شوند.',
@@ -2966,7 +2995,7 @@ var I18N = {
     'goodMorning': 'صبح بخیر', 'goodNoon': 'ظهر بخیر', 'goodEvening': 'عصر بخیر', 'admin': 'ادمین',
     'toast.userCreated': 'کاربر ایجاد شد', 'toast.userUpdated': 'کاربر بروزرسانی شد', 'toast.userDeleted': 'کاربر حذف شد', 'toast.userToggled': 'وضعیت کاربر تغییر کرد', 'toast.inboundSaved': 'اینباند ذخیره شد', 'toast.domainSaved': 'دامنه ذخیره شد', 'toast.passChanged': 'رمز تغییر کرد', 'toast.err': 'خطا',
     'backupDownloaded': 'بکاپ دانلود شد', 'restoreDone': 'بازیابی انجام شد', 'restoreFailed': 'بازیابی ناموفق', 'restoreUploading': 'در حال آپلود و بازیابی...', 'restoreUploadFailed': 'آپلود ناموفق',
-    'panelUpdate': 'بروزرسانی پنل', 'updatePanel': 'بروزرسانی', 'confirmUpdate': 'پنل از GitHub بروزرسانی شود؟', 'updateStarted': 'بروزرسانی شروع شد...', 'updateDone': 'بروزرسانی کامل شد — پنل را ری‌استارت کنید', 'updateFailed': 'بروزرسانی ناموفق بود', 'updateRunning': 'در حال بروزرسانی...',
+    'panelUpdate': 'بروزرسانی پنل', 'updatePanel': 'بروزرسانی', 'confirmUpdate': 'پنل از GitHub بروزرسانی شود؟', 'updateStarted': 'بروزرسانی شروع شد...', 'updateDone': 'بروزرسانی کامل شد — پنل را ری‌استارت کنید', 'updateFailed': 'بروزرسانی ناموفق بود', 'updateRunning': 'در حال بروزرسانی...', 'checkVersion': 'بررسی نسخه', 'checkingVersion': 'در حال بررسی نسخه…', 'updateAvailable': 'نسخه جدید', 'openUpdateSettings': 'رفتن به بروزرسانی پنل', 'updateNotice': 'نسخه جدیدی برای پنل موجود است.', 'versionUnknown': 'نسخه نصب‌شده قابل تشخیص نیست؛ می‌توانید دستی بررسی یا بروزرسانی کنید.', 'versionCurrent': 'پنل به‌روز است.', 'versionCheckFailed': 'بررسی نسخه انجام نشد؛ بعداً دوباره تلاش کنید.',
     'panelUpdateHint': 'با زدن این دکمه، نسخه جدید از منبع سازگار تنظیم‌شده دریافت و روی سرور نصب می‌شود. بعد از اتمام، پنل را در Railway ری‌استارت کنید تا نسخه جدید اعمال شود.',
     'backupRestore': 'بکاپ و بازیابی', 'backup': 'بکاپ', 'restore': 'ریستور', 'backupRestoreHint': 'بکاپ کامل شامل: کاربران، لینک‌ها، اینباندها، اسکن‌ها، تنظیمات، رمز، گروه‌ها و تنظیمات Worker. فایل JSON دانلود/آپلود می‌شود.',
     'autoconfig': 'پیکربندی خودکار', 'tunnel': 'تونل', 'qrCode': 'کد QR', 'qrHint': 'اسکن کنید تا کانفیگ اضافه شود',
@@ -2981,6 +3010,7 @@ var I18N = {
     'login': { 'signIn': 'ورود' }
   },
   en: {
+    'lowPower': 'Low power mode', 'lowPowerTip': 'Low power mode: reduce visual effects and mute UI sounds',
     'dash': 'Dashboard', 'navGroup': 'Management', 'systemGroup': 'System', 'advanced': 'Advanced', 'networkTotal': 'Total sent + received', 'users': 'Users', 'inbounds': 'Inbounds', 'scanner': 'IP Scanner', 'worker': 'Worker', 'settings': 'Settings', 'contact': 'Contact', 'logout': 'Logout', 'speedtest.nav': 'Speed Test',
     'workerSetupTip': 'Connect the panel to Cloudflare to create a dedicated Pages project, deploy worker.js, and attach a private KV namespace automatically.', 'cfToken': 'Cloudflare API Token', 'getToken': 'Get Token', 'cfAccountId': 'Account ID', 'cfWorkerName': 'Worker Name', 'cfWorkerDomain': 'Worker Domain', 'createNewWorker': 'Create New Worker', 'cfConnect': 'Connect & Deploy', 'connected': 'Connected', 'disconnected': 'Disconnected', 'workerStatus': 'Status', 'remoteStatus': 'Remote Status', 'lastHeartbeat': 'Last Heartbeat', 'workerId': 'Pages Project', 'kvId': 'KV ID', 'onlineUsers': 'Online Users', 'workerTraffic': 'Worker Traffic', 'workerUrl': 'Worker URL', 'lastSync': 'Last Sync', 'lastError': 'Last Error', 'proxyPool': 'Proxy IP Pool', 'addProxy': 'Add Country', 'workerSettings': 'Worker Settings', 'removeConn': 'Remove Worker Connection', 'noProxyYet': 'No country added yet', 'connecting': 'Creating...', 'workerConnected': 'New worker created & deployed', 'syncing': 'Syncing...', 'synced': 'Synced', 'confirmRemoveWorker': 'Remove the Worker connection?', 'workerRemoved': 'Worker connection removed', 'proxyCodePrompt': 'Country code (e.g. de):', 'proxyCountryPrompt': 'Country name:', 'proxyHostPrompt': 'Proxy IP host (e.g. de.example.com):', 'proxyPortPrompt': 'Proxy IP port:', 'proxySaved': 'Country saved, worker updated', 'confirmDelProxy': 'Delete this country?', 'proxyDeleted': 'Country deleted', 'workerFillAll': 'Fill in all fields', 'workerProxyEnabled': 'Worker Proxy IP', 'workerProxyNone': 'No Proxy', 'workerRouteTip': 'The user config is built on the Pages Worker domain with the /ws/{uuid} path.', 'workerAutoName': 'A dedicated Pages project named ezpacketpanelultra is created with its own KV — no project name is needed.', 'proxySource': 'Daily Proxy Source', 'autoSyncHourly': 'Auto-update (hourly)', 'updateNow': 'Update Now', 'updatingFromSource': 'Updating from source', 'sourceUpdated': 'Updated', 'sourceError': 'Failed to update source', 'countries': 'countries', 'syncsDone': 'Syncs done', 'pickCountry': 'Pick a country',
     'tab.dash': 'Dashboard', 'tab.users': 'Manage Users', 'tab.inbounds': 'Manage Inbounds', 'tab.scanner': 'IP Scanner', 'tab.settings': 'Settings', 'tab.advanced': 'Advanced', 'tab.help': 'Help',
@@ -2993,7 +3023,7 @@ var I18N = {
     'helpSpoof': 'Spoof', 'helpSpoofHint': 'Adds the snispoofing parameter to default TLS + WS configs.', 'helpSpoofSni': 'Fake SNI', 'helpSpoofIp': 'Target IP', 'helpSpoofMissing': 'Enter the SNI and IP to enable Spoof', 'helpSpoofSaved': 'Spoof settings saved',
     'advancedInboundHint': 'Select an inbound and edit its full JSON. Changes are saved and applied to the service.', 'advancedSelectInbound': 'Select inbound', 'advancedChooseInbound': 'Choose an inbound', 'advancedJson': 'Inbound JSON', 'advancedSave': 'Save JSON', 'advancedSaved': 'Inbound JSON saved', 'advancedInvalidJson': 'Invalid JSON', 'advancedNoInbounds': 'No editable inbounds', 'defaultTlsWsInbound': 'Default TLS + WS', 'relayLockedHint': 'System inbound — fixed path and port, cannot be edited or deleted',
     'inboundFixedHint': 'Only the panel’s default inbounds are used. WS/TLS is ready automatically with the panel’s main domain; fill Reality’s domain & ports yourself (pbk is auto-generated).', 'inboundFixed': 'Adding inbounds is disabled — only the default inbounds.', 'inboundAuto': 'This inbound is automatic — nothing to configure.',
-    'newUser': 'New User', 'newInbound': 'New Inbound', 'domain': 'Domain',
+    'newUser': 'New User', 'newToken': 'New Token', 'createToken': 'Create token', 'tokenResult': 'Created token', 'tokenValue': 'Token', 'creatingToken': 'Creating...', 'tokenCopied': 'Token copied', 'missingToken': 'The server response did not include a token', 'createUserMissingTokenWarning': 'User creation may have succeeded, but no token was returned. Close this modal and check the Users list; do not submit again.', 'newInbound': 'New Inbound', 'domain': 'Domain',
     'loading': 'Loading...', 'noUsers': 'No users found', 'noInbounds': 'No inbounds found', 'errLoadUsers': 'Error loading users', 'errLoadInbounds': 'Error loading inbounds', 'errLoadStats': 'Error loading stats',
     'live': '● LIVE', 'liveBadge': 'LIVE', 'cloudflareTitle': 'Cloudflare', 'railwayTitle': 'Railway', 'tcpTitle': 'TCP', 'advancedTitle': 'Advanced', 'sniTitle': 'SNI', 'workerMainTitle': 'Worker',
     'scnTip': 'Live scan of Cloudflare ranges. Working IPs are sorted and the first 10 are auto-saved.',
@@ -3035,7 +3065,7 @@ var I18N = {
     'goodMorning': 'Good morning', 'goodNoon': 'Good afternoon', 'goodEvening': 'Good evening', 'admin': 'Admin',
     'toast.userCreated': 'User created', 'toast.userUpdated': 'User updated', 'toast.userDeleted': 'User deleted', 'toast.userToggled': 'User status changed', 'toast.inboundSaved': 'Inbound saved', 'toast.domainSaved': 'Domain saved', 'toast.passChanged': 'Password changed', 'toast.err': 'Error',
     'backupDownloaded': 'Backup downloaded', 'restoreDone': 'Restore completed', 'restoreFailed': 'Restore failed', 'restoreUploading': 'Uploading and restoring...', 'restoreUploadFailed': 'Upload failed',
-    'panelUpdate': 'Panel Update', 'updatePanel': 'Update', 'confirmUpdate': 'Update the panel from GitHub?', 'updateStarted': 'Update started...', 'updateDone': 'Update finished — restart the panel to apply', 'updateFailed': 'Update failed', 'updateRunning': 'Updating...',
+    'panelUpdate': 'Panel Update', 'updatePanel': 'Update', 'confirmUpdate': 'Update the panel from GitHub?', 'updateStarted': 'Update started...', 'updateDone': 'Update finished — restart the panel to apply', 'updateFailed': 'Update failed', 'updateRunning': 'Updating...', 'checkVersion': 'Check version', 'checkingVersion': 'Checking version…', 'updateAvailable': 'Update available', 'openUpdateSettings': 'Go to Panel Update', 'updateNotice': 'A new panel version is available.', 'versionUnknown': 'The installed version could not be identified. You can check or update manually.', 'versionCurrent': 'The panel is up to date.', 'versionCheckFailed': 'Version check failed. Please try again later.',
     'panelUpdateHint': 'Updates are downloaded from the configured compatibility source and installed on the server. Restart the panel on Railway to apply the new version.',
     'backupRestore': 'Backup & Restore', 'backup': 'Backup', 'restore': 'Restore', 'backupRestoreHint': 'Full backup includes: users, links, inbounds, scans, settings, password, groups, and Worker config. JSON file is downloaded/uploaded.',
     'autoconfig': 'Auto Config', 'tunnel': 'Tunnel', 'qrCode': 'QR Code', 'qrHint': 'Scan to add the configuration',
@@ -3355,12 +3385,15 @@ function applyLang() {
   });
   document.querySelectorAll('[data-i18n-placeholder]').forEach(function(el) { el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder'))); });
   document.querySelectorAll('[data-i18n-title]').forEach(function(el) { el.setAttribute('title', t(el.getAttribute('data-i18n-title'))); });
+  var lowPowerButton = $id('low-power-btn');
+  if (lowPowerButton) lowPowerButton.setAttribute('aria-label', t('lowPower'));
   var newUserButton = $id('new-user-btn');
   var newInboundButton = $id('new-inbound-btn');
-  if (newUserButton) newUserButton.setAttribute('aria-label', t('newUser'));
+  if (newUserButton) newUserButton.setAttribute('aria-label', t('newToken'));
   if (newInboundButton) newInboundButton.setAttribute('aria-label', t('newInbound'));
   var lb = $id('lang-label');
   if (lb) { lb.textContent = LANG === 'en' ? 'FA' : 'EN'; }
+  if (UPDATE_CHECK_STATE) renderUpdateCheckState(UPDATE_CHECK_STATE);
   updateGreeting();
   if (typeof ALL_USERS !== 'undefined' && ALL_USERS.length) renderUsers();
   if (typeof ALL_IB !== 'undefined' && ALL_IB.length) renderInbounds();
@@ -3448,6 +3481,7 @@ function primeUiAudio() {
   } catch (e) { return null; }
 }
 function playUiSound(kind) {
+  if (lowPowerEnabled) return;
   var ctx = primeUiAudio();
   if (!ctx) return;
   var motifs = {
@@ -3485,6 +3519,7 @@ function playUiSound(kind) {
   }
 }
 function animateControlIcon(id, className) {
+  if (lowPowerEnabled || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
   var button = $id(id);
   if (!button) return;
   button.classList.remove(className);
@@ -3495,7 +3530,7 @@ function animateControlIcon(id, className) {
 document.addEventListener('click', function(event) {
   var target = event.target && event.target.closest && event.target.closest('button,a,[role="button"],.nav-item');
   if (!target || target.disabled) return;
-  if (target.id === 'login-btn' || target.id === 'cu-submit' || target.id === 'theme-btn' || target.id === 'lang-btn' || target.classList.contains('nav-item')) return;
+  if (target.id === 'login-btn' || target.id === 'cu-submit' || target.id === 'theme-btn' || target.id === 'lang-btn' || target.id === 'low-power-btn' || target.classList.contains('nav-item')) return;
   if (target.matches('[role="tab"],.scn-tab,.tab')) { playUiSound('tab'); return; }
   if (target.getAttribute('onclick') && target.getAttribute('onclick').indexOf('setTheme(') >= 0) return;
   playUiSound('click');
@@ -3538,6 +3573,7 @@ document.addEventListener('click', function(event) {
 document.addEventListener('DOMContentLoaded', function() {
   loadAccent();
   loadTheme();
+  applyLowPower();
   applyLang();
   checkAuth();
 });
@@ -3568,7 +3604,7 @@ function setTheme(t) {
     applyThemeUI();
   };
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!reduce && typeof document.startViewTransition === 'function') {
+  if (!reduce && !lowPowerEnabled && typeof document.startViewTransition === 'function') {
     try { document.startViewTransition(apply); }
     catch (e) { apply(); }
   } else {
@@ -3590,6 +3626,19 @@ function toggleThemeMode() {
   toast(t(nextTheme === 'light' ? 'lightMode' : 'darkMode'), 'ok');
 }
 function loadAccent() {}
+function applyLowPower() {
+  document.documentElement.toggleAttribute('data-low-power', lowPowerEnabled);
+  var button = $id('low-power-btn');
+  if (button) button.setAttribute('aria-pressed', lowPowerEnabled ? 'true' : 'false');
+}
+function toggleLowPower() {
+  lowPowerEnabled = !lowPowerEnabled;
+  try { localStorage.setItem('ezpacket-low-power', lowPowerEnabled ? 'true' : 'false'); } catch (_) {}
+  applyLowPower();
+  if (lowPowerEnabled && UI_AUDIO_CONTEXT && UI_AUDIO_CONTEXT.state === 'running') {
+    try { UI_AUDIO_CONTEXT.suspend(); } catch (_) {}
+  }
+}
 function setAccent() {}
 
 // ─── Auth ───
@@ -3611,6 +3660,7 @@ function showApp() {
   // burst — and the DOM built from its responses — to a single screen.
   loadAll();
   updateGreeting();
+  checkPanelVersion(false);
 }
 
 async function doLogin() {
@@ -3862,6 +3912,11 @@ function switchTab(tab, el) {
   // repeat visits so a quick tab flip cannot stack duplicate requests.
   loadTabData(tab);
   closeSidebar();
+}
+
+function openUpdateSettings() {
+  var nav = document.querySelector('.nav-item[onclick="switchTab(\'settings\',this)"]');
+  switchTab('settings', nav);
 }
 
 function openSidebar() { $id('sidebar').classList.add('open'); $id('sidebar-backdrop').classList.add('show'); }
@@ -4327,6 +4382,7 @@ if (window.matchMedia) {
 
 // ─── User CRUD (SIMPLIFIED) ───
 async function openCreateUser() {
+  resetCreateTokenResult();
   cuInboundState = { picks: {}, countries: {} };
   await ensureInbounds();
   // Worker locations are only needed when a Worker inbound is selected.
@@ -4341,7 +4397,25 @@ async function openCreateUser() {
   $id('cu-exp-u').value = 'days';
   $id('cu-conn').value = '';
   $id('cu-speed').value = '0';
+  applyLang();
   openModal('mod-user');
+}
+
+function resetCreateTokenResult() {
+  var form = $id('cu-form'), result = $id('cu-token-result');
+  if (form) form.hidden = false;
+  if (result) result.hidden = true;
+  var btn = $id('cu-submit');
+  if (btn) { btn.disabled = false; btn.innerHTML = '<span data-i18n="createToken">' + t('createToken') + '</span>'; }
+  var warning = $id('cu-missing-token-warning');
+  if (warning) { warning.hidden = true; warning.textContent = ''; }
+  var token = $id('cu-token'); if (token) token.value = '';
+}
+
+function copyCreatedToken() {
+  var token = $id('cu-token');
+  if (!token || !token.value) { toast(t('missingToken'), 'err'); return; }
+  copyText(token.value).then(function() { toast(t('tokenCopied'), 'ok'); }).catch(function() { toast(t('errCopy'), 'err'); });
 }
 
 async function submitCreateUser(e) {
@@ -4353,7 +4427,7 @@ async function submitCreateUser(e) {
     playUiSound('error');
     return;
   }
-  var btn = $id('cu-submit'); btn.disabled = true; btn.textContent = t('creatingUser');
+  var btn = $id('cu-submit'); btn.disabled = true; btn.textContent = t('creatingToken');
   var v = parseFloat($id('cu-vol').value) || 0, vu = $id('cu-vol-u').value;
   var ex = parseInt($id('cu-exp').value) || 0, eu = $id('cu-exp-u').value;
   // Per-inbound custom-IP switches + worker countries.
@@ -4376,6 +4450,7 @@ async function submitCreateUser(e) {
   });
   var primaryWorkerIb = workerInboundIds[0] || Object.keys(cuCountries)[0] || null;
   var firstCountry = allCountries[0] || '';
+  var keepSubmitDisabled = false;
   try {
     var r = await api('/api/users', {method: 'POST', body: {
       username: $id('cu-name').value,
@@ -4390,12 +4465,23 @@ async function submitCreateUser(e) {
       // Mark which inbounds want scanned custom-IP configs (worker→cf, tls→railway).
       custom_ip_inbounds: { cf: cfIds, railway: rwIds }
     }});
-    playUiSound('create');
-    toast(r.username + ' ' + t('userCreated'), 'ok');
-    closeModal('mod-user');
-    loadTabData('users');
+    var tokenValue = r && (typeof r.config_uuid === 'string' ? r.config_uuid : '');
+    if (!tokenValue) {
+      playUiSound('error'); toast(t('missingToken'), 'err');
+      keepSubmitDisabled = true;
+      btn.disabled = true;
+      var warning = $id('cu-missing-token-warning');
+      if (warning) { warning.textContent = t('createUserMissingTokenWarning'); warning.hidden = false; }
+      loadTabData('users');
+    } else {
+      playUiSound('create');
+      $id('cu-token').value = tokenValue;
+      $id('cu-form').hidden = true;
+      $id('cu-token-result').hidden = false;
+      loadTabData('users');
+    }
   } catch(e) { playUiSound('error'); toast(e.message || t('toast.err'), 'err'); }
-  btn.disabled = false; btn.textContent = t('submitUser');
+  if (!keepSubmitDisabled) { btn.disabled = false; btn.innerHTML = '<span data-i18n="createToken">' + t('createToken') + '</span>'; }
 }
 
 var EU_INBOUND_PICKS = {};
@@ -5437,6 +5523,18 @@ async function changePassword(e) {
 
 // ─── Panel self-update (Settings tab) ───
 var UPD_POLL = null;
+var UPDATE_CHECK_STATE = null;
+
+function renderUpdateCheckState(s) {
+  var notice = $id('update-notice'), noticeText = $id('update-notice-text'), badge = $id('update-nav-badge');
+  if (badge) { badge.hidden = s.update_available !== true; badge.setAttribute('aria-label', t('updateAvailable')); }
+  if (notice && noticeText) {
+    notice.hidden = s.update_available === false || (s.update_available === null && !s.error);
+    noticeText.textContent = s.update_available === true ? t('updateNotice') :
+      (s.update_available === null ? (s.error ? t('versionCheckFailed') : t('versionUnknown')) : '');
+  }
+  renderUpdVersion(s);
+}
 
 function renderUpdVersion(s) {
   var el = $id('upd-ver');
@@ -5449,7 +5547,28 @@ function renderUpdVersion(s) {
   el.innerHTML = rows.map(function(r) {
     return '<div style="display:flex;gap:8px"><span style="opacity:.7">' + esc(r[0]) + ':</span>' +
       '<b dir="ltr" style="margin-right:auto">' + esc(r[1]) + '</b></div>';
-  }).join('') + (s.running ? '<div style="color:var(--green)">' + esc(LANG === 'en' ? 'Update in progress…' : 'بروزرسانی در حال اجراست…') + '</div>' : '');
+  }).join('') + (s.running ? '<div style="color:var(--green)">' + esc(LANG === 'en' ? 'Update in progress…' : 'بروزرسانی در حال اجراست…') + '</div>' : '') +
+    (s.update_available === true ? '<div style="color:var(--gold,#d9a441)">' + esc(t('updateNotice')) + '</div>' : '') +
+    (s.update_available === false ? '<div style="color:var(--green)">' + esc(t('versionCurrent')) + '</div>' : '') +
+    (s.update_available === null ? '<div role="status" style="color:var(--txt2)">' + esc(s.error ? t('versionCheckFailed') : t('versionUnknown')) + '</div>' : '');
+}
+
+async function checkPanelVersion(force) {
+  var checkBtn = $id('upd-check-btn');
+  if (checkBtn && force) { checkBtn.disabled = true; checkBtn.textContent = t('checkingVersion'); }
+  try {
+    var s = await api('/api/settings/update/check' + (force ? '?force=true' : ''));
+    UPDATE_CHECK_STATE = s;
+    renderUpdateCheckState(s);
+  } catch (e) {
+    // A background GitHub check must never interrupt login or dashboard use.
+    if (force) {
+      UPDATE_CHECK_STATE = {current: '', latest: '', repo: '', branch: '', update_available: null, error: true};
+      renderUpdateCheckState(UPDATE_CHECK_STATE);
+    }
+  } finally {
+    if (checkBtn) { checkBtn.disabled = false; checkBtn.textContent = t('checkVersion'); }
+  }
 }
 
 async function runPanelUpdate() {
@@ -5475,7 +5594,7 @@ async function runPanelUpdate() {
         if (s.done) {
           clearInterval(UPD_POLL); UPD_POLL = null;
           btn.disabled = false;
-          if (s.success) toast(t('updateDone'), 'ok');
+          if (s.success) { toast(t('updateDone'), 'ok'); checkPanelVersion(false); }
           else toast(t('updateFailed'), 'err');
         }
       } catch(e) {
@@ -5578,6 +5697,7 @@ function openModal(id) {
 function closeModal(id) {
   var modal = $id(id);
   if (!modal || !modal.classList.contains('show') || modal.classList.contains('is-closing')) return;
+  if (id === 'mod-user') resetCreateTokenResult();
   modal.classList.add('is-closing');
   modal._closeTimer = window.setTimeout(function() {
     modal.classList.remove('show','is-closing');

@@ -9,6 +9,7 @@ INSTALL-CREDENTIALS.txt
 # Runtime state and generated data
 /data/scanned/
 /data/*state*.json
+/data/update-version.json
 /data/*.db
 /data/*.sqlite*
 

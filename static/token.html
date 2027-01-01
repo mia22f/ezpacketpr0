@@ -1,0 +1,88 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>اتصال Beta · پنل Ultra</title>
+<style>body{margin:0;background:#0b1020;color:#eef2ff;font:16px Tahoma,system-ui;min-height:100vh;padding:24px}.wrap{max-width:900px;margin:auto}.card{background:#151d33;padding:22px;border-radius:16px;margin-bottom:16px}input,select,button{font:inherit;padding:10px;border-radius:8px;margin:4px 0;background:#202c49;color:inherit;border:1px solid #465575;width:100%;box-sizing:border-box}button{cursor:pointer;background:#5268dc}button.ghost{background:#202c49}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:640px){.row{grid-template-columns:1fr}}a{color:#aebcff}.muted{color:#aab5d0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d19;padding:12px;border-radius:8px}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #273249;text-align:right;font-size:.9rem}[hidden]{display:none!important}.rowline{display:flex;gap:8px;align-items:center}.rowline button{width:auto;white-space:nowrap}</style>
+<div class="wrap">
+<h1>پنل Ultra — اتصال به Beta</h1>
+<p class="muted">بعد از ورود، این صفحه نمایش داده می‌شود. از اینجا پنل را به Beta وصل کنید، API بسازید و گذرواژهٔ ورود پنل را تغییر دهید.</p>
+
+<div class="card" id="statusCard"><p id="statusText" class="muted">در حال دریافت وضعیت…</p><p id="status" role="status"></p></div>
+
+<section class="card" id="pairSection" hidden>
+  <h2>اتصال اولیه به Beta</h2>
+  <p class="muted">کد اتصال یک‌بارمصرف را از پنل Beta (بخش «پنل‌های Ultra») بگیرید؛ مهلت آن ده دقیقه است.</p>
+  <label>نام این پنل<input id="pairName" maxlength="80" placeholder="نام پنل Ultra"></label>
+  <label>کد اتصال<input id="pairCode" autocomplete="off" placeholder="کد ده‌دقیقه‌ای Beta"></label>
+  <button id="pairBtn">اتصال به Beta</button>
+</section>
+
+<section class="card" id="tokenSection" hidden>
+  <h2>ساخت API Token</h2>
+  <p class="muted">نام مدیر را از فهرست زیر (تعریف‌شده در Beta) انتخاب کنید تا مشخص باشد این API را کدام مدیر ساخته است.</p>
+  <label>نام مدیر (از Beta)<select id="labelSelect" size="6" aria-label="نام مدیر"></select></label>
+  <label>نام API<input id="tokenName" maxlength="80" placeholder="مثلاً api-1"></label>
+  <button id="generateBtn">Generate</button>
+  <div id="reveal" hidden><p>این توکن فقط یک بار نمایش داده می‌شود؛ همین حالا کپی و در جای امن ذخیره کنید.</p><textarea id="secret" readonly aria-label="توکن API؛ قابل انتخاب و کپی" spellcheck="false" style="width:100%;min-height:112px;resize:vertical;background:#080d19;color:#eef2ff;border:1px solid #465575;border-radius:8px;padding:12px;direction:ltr;text-align:left;font:14px ui-monospace,monospace;overflow-wrap:anywhere"></textarea><div class="rowline"><button id="copyBtn" class="ghost">کپی توکن</button><button id="dismissBtn" class="ghost">پنهان‌کردن</button></div></div>
+  <h3>APIهای این پنل</h3>
+  <div id="tokenList" class="muted">—</div>
+</section>
+
+<section class="card">
+  <h2>تغییر گذرواژهٔ ورود پنل Ultra</h2>
+  <div class="row">
+    <label>گذرواژهٔ فعلی<input id="pwCurrent" type="password" autocomplete="current-password"></label>
+    <label>گذرواژهٔ جدید (حداقل ۸ نویسه)<input id="pwNew" type="password" autocomplete="new-password" minlength="8"></label>
+  </div>
+  <label>تکرار گذرواژهٔ جدید<input id="pwNew2" type="password" autocomplete="new-password" minlength="8"></label>
+  <button id="pwBtn">تغییر گذرواژه</button>
+  <p id="pwStatus" class="muted"></p>
+</section>
+
+<div class="card"><a href="/adminezpacket">ادامه به پنل مدیریت</a> · <button id="logoutBtn" class="ghost" style="width:auto">خروج</button></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let revealed='';
+const clearReveal=()=>{revealed='';$('secret').value='';$('reveal').hidden=true};
+async function api(path,method,body){const r=await fetch(path,{method:method||'GET',credentials:'same-origin',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.detail||'درخواست ناموفق بود');return d}
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+const statusNames={created:'ساخته‌شده',configured:'کانفیگ‌شده',sold:'فروخته‌شده',expired:'منقضی',broken:'خراب'};
+async function refresh(){
+  try{
+    const s=await api('/api/panel/status');
+    $('statusText').textContent=`وضعیت اتصال: ${s.paired?'متصل به Beta':'متصل نیست'} · شناسه: ${s.instance_id||'پس از اتصال ساخته می‌شود'} · نام: ${s.name||'—'}`;
+    $('pairSection').hidden=!!s.paired; $('tokenSection').hidden=!s.paired;
+    if(!s.beta_configured) $('status').textContent='توجه: متغیر EZPACKET_BETA_BASE_URL در سرور تنظیم نشده است.';
+    if(!s.paired) return;
+    const [labelsData,tokensData]=await Promise.all([api('/api/panel/labels'),api('/api/panel/tokens')]);
+    const labels=labelsData.labels||[];
+    const select=$('labelSelect'); const current=select.value;
+    select.innerHTML=labels.length?labels.map(l=>`<option value="${esc(l.id)}">${esc(l.name)}</option>`).join(''):'<option value="">— هنوز نامی در Beta تعریف نشده —</option>';
+    if(current) select.value=current;
+    const tokens=tokensData.tokens||[];
+    $('tokenList').innerHTML=tokens.length?`<table><thead><tr><th>نام</th><th>مدیر</th><th>وضعیت</th><th>ساخته‌شده</th><th></th></tr></thead><tbody>${tokens.map(t=>`<tr><td>${esc(t.name)}<br><span class="muted">${esc(t.id)}</span></td><td>${esc(t.label_name)}</td><td>${esc(statusNames[t.status]||t.status)}</td><td>${esc(t.created_at)}</td><td>${t.status==='created'||t.status==='configured'?`<button class="ghost" style="width:auto" data-configure="${esc(t.id)}">اعمال قالب</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">هنوز APIی نساخته‌اید.</p>';
+    $('tokenList').querySelectorAll('[data-configure]').forEach(b=>b.onclick=async()=>{try{await api(`/api/panel/tokens/${encodeURIComponent(b.dataset.configure)}/configure`,'POST',{});$('status').textContent='قالب پیش‌فرض روی API اعمال شد.';await refresh()}catch(e){$('status').textContent=e.message}});
+  }catch(e){$('statusText').textContent='خطا: '+e.message; $('status').textContent=e.message}
+}
+$('pairBtn').onclick=async()=>{
+  const name=$('pairName').value.trim(), code=$('pairCode').value.trim();
+  if(!name||code.length<20){$('status').textContent='نام پنل و کد اتصال را کامل وارد کنید.';return}
+  try{$('status').textContent='در حال اتصال…';await api('/api/panel/pair','POST',{name,pairing_code:code});$('pairCode').value='';$('status').textContent='اتصال انجام شد.';await refresh()}catch(e){$('status').textContent=e.message}
+};
+$('generateBtn').onclick=async()=>{
+  const label_id=$('labelSelect').value, name=$('tokenName').value.trim();
+  if(!label_id){$('status').textContent='نام مدیر را از فهرست انتخاب کنید (در Beta تعریف کنید).';return}
+  if(!name){$('status').textContent='نام API را وارد کنید.';return}
+  clearReveal();
+  try{const d=await api('/api/panel/tokens','POST',{label_id,name});revealed=d.token;$('secret').value=revealed;$('reveal').hidden=false;$('tokenName').value='';$('status').textContent='توکن فقط همین بار نمایش داده می‌شود.';await refresh()}catch(e){$('status').textContent=e.message}
+};
+$('copyBtn').onclick=async()=>{if(!revealed)return;try{await navigator.clipboard.writeText(revealed);$('status').textContent='توکن کپی شد.'}catch{$('status').textContent='کپی خودکار ممکن نیست؛ متن را دستی کپی کنید.'}};
+$('dismissBtn').onclick=clearReveal;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearReveal()});
+$('pwBtn').onclick=async()=>{
+  const current_password=$('pwCurrent').value, new_password=$('pwNew').value, repeat=$('pwNew2').value;
+  if(new_password.length<8){$('pwStatus').textContent='گذرواژهٔ جدید باید حداقل ۸ نویسه باشد.';return}
+  if(new_password!==repeat){$('pwStatus').textContent='تکرار گذرواژه یکسان نیست.';return}
+  try{await api('/api/change-password','POST',{current_password,new_password});$('pwCurrent').value='';$('pwNew').value='';$('pwNew2').value='';$('pwStatus').textContent='گذرواژه تغییر کرد.'}catch(e){$('pwStatus').textContent=e.message}
+};
+$('logoutBtn').onclick=async()=>{clearReveal();await fetch('/api/logout',{method:'POST',credentials:'same-origin',cache:'no-store'});location.href='/login'};
+refresh();
+</script></html>
